@@ -10,6 +10,7 @@ import (
 	"errors"
 
 	"example.com/trest/services/project-service/internal/platform/deploymentgrpc"
+	"example.com/trest/services/project-service/internal/platform/monitoring"
 	"example.com/trest/services/project-service/internal/platform/postgres"
 	"github.com/joho/godotenv"
 )
@@ -52,5 +53,5 @@ func Run() error {
 
 	slog.Info("Project Service starting", "port", 8080)
 
-	return http.ListenAndServe(":8080", mux)
+	return http.ListenAndServe(":8080", monitoring.HTTPMetrics(mux))
 }

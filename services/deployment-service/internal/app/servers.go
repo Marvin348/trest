@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"example.com/trest/services/deployment-service/internal/deployment"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
 func runServers(service *deployment.Service) error {
@@ -29,6 +30,8 @@ func runServers(service *deployment.Service) error {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("OK"))
 	})
+
+	mux.Handle("GET /metrics", promhttp.Handler())
 
 	httpServer := &http.Server{
 		Addr:    ":8090",

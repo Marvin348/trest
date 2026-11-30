@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
@@ -18,6 +19,7 @@ import (
 	"example.com/trest/services/deployment-service/internal/platform/postgres"
 	"example.com/trest/services/deployment-service/internal/worker"
 	"github.com/joho/godotenv"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -105,6 +107,22 @@ func run(ctx context.Context) error {
 		retryPublisher,
 		service,
 	)
+
+	// monitoring
+	mux := http.NewServeMux()
+	mux.Handle("GET /metrics", promhttp.Handler())
+
+	metricsServer := &http.Server{
+		Addr:    ":9092",
+		Handler: mux,
+	}
+
+	go func() {
+		if err := metricsServer.ListenAndServe(); err != nil &&
+			!errors.Is(err, http.ErrServerClosed) {
+			log.Printf("metrics server stopped: %v", err)
+		}
+	}()
 
 	group, workerCtx := errgroup.WithContext(ctx)
 	group.Go(func() error { return service.Run(workerCtx, 30*time.Second) })

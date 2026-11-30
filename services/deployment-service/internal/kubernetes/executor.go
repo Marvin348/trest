@@ -1,9 +1,11 @@
 package kubernetes
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"time"
 	"uuid"
@@ -63,7 +65,7 @@ func (e *Executor) Deploy(ctx context.Context,
 			return fmt.Errorf("get existing secret: %w", getErr)
 		}
 
-		if !reflect.DeepEqual(existing.Data, secret.Data) {
+		if !maps.EqualFunc(existing.Data, secret.Data, bytes.Equal) {
 			return ErrSecretMismatch
 		}
 	} else if err != nil {
@@ -115,6 +117,7 @@ func prepareEnvironment(
 	applicationID uuid.UUID,
 ) (map[string][]byte, error) {
 	values := make(map[string][]byte, len(environment))
+
 	if len(environment) > 0 && keyProvider == nil {
 		return nil, fmt.Errorf("key provider is required")
 	}

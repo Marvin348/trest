@@ -8,6 +8,7 @@ import (
 
 	"example.com/trest/services/deployment-service/internal/deployment"
 	"example.com/trest/services/deployment-service/internal/messaging"
+	"example.com/trest/services/deployment-service/internal/platform/monitoring"
 	amqp "github.com/rabbitmq/amqp091-go"
 )
 
@@ -52,6 +53,8 @@ func (r *Runner) Run(ctx context.Context) error {
 				if nackErr := delivery.Nack(false, false); nackErr != nil {
 					return nackErr
 				}
+
+				monitoring.RecordWorkerRejected()
 				continue
 			}
 
@@ -61,6 +64,8 @@ func (r *Runner) Run(ctx context.Context) error {
 				if nackErr := delivery.Nack(false, false); nackErr != nil {
 					return nackErr
 				}
+
+				monitoring.RecordWorkerRejected()
 				continue
 			}
 
@@ -70,6 +75,8 @@ func (r *Runner) Run(ctx context.Context) error {
 				if ackErr := delivery.Ack(false); ackErr != nil {
 					return ackErr
 				}
+
+				monitoring.RecordWorkerAck()
 				continue
 			}
 
@@ -79,6 +86,8 @@ func (r *Runner) Run(ctx context.Context) error {
 				if nackErr := delivery.Nack(false, false); nackErr != nil {
 					return nackErr
 				}
+
+				monitoring.RecordWorkerRejected()
 				continue
 			}
 
@@ -86,6 +95,8 @@ func (r *Runner) Run(ctx context.Context) error {
 				if nackErr := delivery.Nack(false, false); nackErr != nil {
 					return nackErr
 				}
+
+				monitoring.RecordWorkerRejected()
 				continue
 			}
 
@@ -97,9 +108,13 @@ func (r *Runner) Run(ctx context.Context) error {
 				return fmt.Errorf("publish deployment retry: %w", err)
 			}
 
+			monitoring.RecordWorkerRetry()
+
 			if err := delivery.Ack(false); err != nil {
 				return fmt.Errorf("ack original deployment message: %w", err)
 			}
+
+			monitoring.RecordWorkerAck()
 		}
 	}
 }

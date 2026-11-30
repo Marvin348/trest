@@ -92,7 +92,7 @@ func (s *Service) recoverDeployment(
 	state deployment.State,
 	message deployment.DeploymentRequestedMessage,
 ) error {
-	executionErr := s.executor.Deploy(ctx, message)
+	executionErr := s.executeDeployment(ctx, message)
 
 	if executionErr == nil {
 		return s.finishDeploymentSafely(ctx, state, nil)

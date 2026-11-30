@@ -1,0 +1,28 @@
+global:
+  scrape_interval: 5s
+
+scrape_configs:
+  - job_name: "project-service"
+    static_configs:
+      - targets: ["project-service:8080"]
+
+  - job_name: "deployment-grpc"
+    static_configs:
+      - targets: ["deployment-grpc:8090"]
+
+  - job_name: "deployment-publisher"
+    static_configs:
+      - targets: ["deployment-publisher:9091"]
+
+  - job_name: "deployment-worker"
+    static_configs:
+      - targets: ["deployment-worker:9092"]
+
+  - job_name: "rabbitmq"
+    static_configs:
+      - targets: ["rabbitmq:15692"]
+
+  - job_name: "rabbitmq-queues"
+    metrics_path: /metrics/per-object
+    static_configs:
+      - targets: ["rabbitmq:15692"]

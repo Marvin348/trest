@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"net/http"
 	"os"
 
 	"example.com/trest/services/deployment-service/internal/messaging"
@@ -11,6 +12,7 @@ import (
 	"example.com/trest/services/deployment-service/internal/platform/postgres"
 	"example.com/trest/services/deployment-service/internal/publishing"
 	"github.com/joho/godotenv"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
 func main() {
@@ -60,6 +62,22 @@ func main() {
 		outboxRepo,
 		publisher,
 	)
+
+	// monitoring
+	mux := http.NewServeMux()
+	mux.Handle("GET /metrics", promhttp.Handler())
+
+	metricsServer := &http.Server{
+		Addr:    ":9091",
+		Handler: mux,
+	}
+
+	go func() {
+		if err := metricsServer.ListenAndServe(); err != nil &&
+			!errors.Is(err, http.ErrServerClosed) {
+			log.Printf("metrics server stopped: %v", err)
+		}
+	}()
 
 	if err := publishingService.Run(ctx, databaseURL); err != nil {
 		log.Printf("publisher stopped: %v", err)

@@ -9,6 +9,7 @@ import (
 	"example.com/trest/services/project-service/internal/plan"
 	"example.com/trest/services/project-service/internal/project"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
 type Dependencies struct {
@@ -20,6 +21,8 @@ func RegisterRoutes(mux *http.ServeMux, deps Dependencies) {
 	registerProjectRoutes(mux, deps.DB)
 	registerApplicationRoutes(mux, deps.DB)
 	registerDeploymentRoutes(mux, deps)
+
+	mux.Handle("GET /metrics", promhttp.Handler())
 }
 
 func registerProjectRoutes(mux *http.ServeMux, pool *pgxpool.Pool) {

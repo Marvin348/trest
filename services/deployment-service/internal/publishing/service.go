@@ -7,6 +7,7 @@ import (
 
 	"example.com/trest/services/deployment-service/internal/messaging"
 	"example.com/trest/services/deployment-service/internal/outbox"
+	"example.com/trest/services/deployment-service/internal/platform/monitoring"
 )
 
 type Service struct {
@@ -32,8 +33,11 @@ func (s *Service) ProcessPending(ctx context.Context) error {
 
 	for _, message := range messages {
 		if err := s.publisher.Publish(ctx, message); err != nil {
+			monitoring.RecordPublish("faild")
 			return err
 		}
+
+		monitoring.RecordPublish("success")
 
 		if err := s.outboxRepo.MarkPublished(ctx, message.ID); err != nil {
 			return err

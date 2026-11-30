@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"example.com/trest/services/deployment-service/internal/deployment"
 	"example.com/trest/services/deployment-service/internal/eventstore"
 	"example.com/trest/services/deployment-service/internal/kubernetes"
+	"example.com/trest/services/deployment-service/internal/platform/monitoring"
 	"github.com/jackc/pgx/v5/pgxpool"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -22,10 +24,10 @@ type DeploymentExecutor interface {
 }
 
 type Service struct {
-	eventRepo        *eventstore.Repository
-	deploymentRepo   *deployment.Repository
-	db               *pgxpool.Pool
-	executor         DeploymentExecutor
+	eventRepo      *eventstore.Repository
+	deploymentRepo *deployment.Repository
+	db             *pgxpool.Pool
+	executor       DeploymentExecutor
 }
 
 func NewService(eventRepo *eventstore.Repository,
@@ -33,10 +35,10 @@ func NewService(eventRepo *eventstore.Repository,
 	db *pgxpool.Pool,
 	executor DeploymentExecutor) *Service {
 	return &Service{
-		eventRepo:        eventRepo,
-		deploymentRepo:   deploymentRepo,
-		db:               db,
-		executor:         executor,
+		eventRepo:      eventRepo,
+		deploymentRepo: deploymentRepo,
+		db:             db,
+		executor:       executor,
 	}
 }
 
@@ -72,7 +74,7 @@ func (s *Service) Process(ctx context.Context,
 		return fmt.Errorf("unexpcted deployment status: %s", state.Status)
 	}
 
-	executionErr := s.executor.Deploy(ctx, message)
+	executionErr := s.executeDeployment(ctx, message)
 
 	if executionErr == nil {
 		return s.finishDeploymentSafely(ctx, state, nil)
@@ -83,6 +85,24 @@ func (s *Service) Process(ctx context.Context,
 	}
 
 	return fmt.Errorf("execute kubernetes deployment: %w", executionErr)
+}
+
+func (s *Service) executeDeployment(
+	ctx context.Context,
+	message deployment.DeploymentRequestedMessage,
+) error {
+	start := time.Now()
+
+	err := s.executor.Deploy(ctx, message)
+
+	result := "success"
+	if err != nil {
+		result = "error"
+	}
+
+	monitoring.RecordDeploymentExecution(time.Since(start), result)
+
+	return err
 }
 
 func (s *Service) startDeployment(ctx context.Context,
@@ -225,6 +245,8 @@ func (s *Service) finishDeployment(ctx context.Context,
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit worker transaction: %w", err)
 	}
+
+	monitoring.RecordDeploymentFinished(string(updatedState.Status))
 
 	return nil
 }

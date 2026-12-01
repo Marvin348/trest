@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"example.com/trest/services/deployment-service/internal/deployment"
 	"example.com/trest/services/deployment-service/internal/messaging"
@@ -54,6 +55,11 @@ func (r *Runner) Run(ctx context.Context) error {
 					return nackErr
 				}
 
+				slog.Error(
+					"deployment message has invalid retry header",
+					"message_id", delivery.MessageId,
+					"error", err,
+				)
 				monitoring.RecordWorkerRejected()
 				continue
 			}
@@ -65,6 +71,11 @@ func (r *Runner) Run(ctx context.Context) error {
 					return nackErr
 				}
 
+				slog.Error(
+					"deployment message has invalid payload",
+					"message_id", delivery.MessageId,
+					"error", err,
+				)
 				monitoring.RecordWorkerRejected()
 				continue
 			}
@@ -87,6 +98,11 @@ func (r *Runner) Run(ctx context.Context) error {
 					return nackErr
 				}
 
+				slog.Error(
+					"deployment message rejected",
+					"deployment_id", message.DeploymentID,
+					"error", err,
+				)
 				monitoring.RecordWorkerRejected()
 				continue
 			}
@@ -96,6 +112,12 @@ func (r *Runner) Run(ctx context.Context) error {
 					return nackErr
 				}
 
+				slog.Error(
+					"deployment retries exhausted",
+					"deployment_id", message.DeploymentID,
+					"retry_count", retryCount,
+					"error", err,
+				)
 				monitoring.RecordWorkerRejected()
 				continue
 			}
@@ -107,6 +129,12 @@ func (r *Runner) Run(ctx context.Context) error {
 			); err != nil {
 				return fmt.Errorf("publish deployment retry: %w", err)
 			}
+
+			slog.Warn("deployment scheduled for retry",
+				"deployment_id", message.DeploymentID,
+				"retry_count", retryCount+1,
+				"error", err,
+			)
 
 			monitoring.RecordWorkerRetry()
 

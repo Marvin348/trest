@@ -3,8 +3,10 @@ package kubernetes
 import (
 	"context"
 	"fmt"
+
 	appsv1 "k8s.io/api/apps/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/fields"
 )
 
 type PodProblem struct {
@@ -41,6 +43,29 @@ func (e *Executor) checkPodProblems(
 					PodName: pod.Name,
 					Reason:  waiting.Reason,
 					Message: waiting.Message,
+				}, nil
+			}
+		}
+
+		events, err := e.client.CoreV1().
+			Events(e.namespace).
+			List(ctx, metav1.ListOptions{
+				FieldSelector: fields.OneTermEqualSelector(
+					"involvedObject.uid",
+					string(pod.UID),
+				).String(),
+			})
+
+		if err != nil {
+			return nil, fmt.Errorf("list pod events: %w", err)
+		}
+
+		for _, event := range events.Items {
+			if event.Reason == "FailedScheduling" {
+				return &PodProblem{
+					PodName: pod.Name,
+					Reason:  event.Reason,
+					Message: event.Message,
 				}, nil
 			}
 		}

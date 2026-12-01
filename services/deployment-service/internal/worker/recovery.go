@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"time"
 
 	"example.com/trest/services/deployment-service/internal/deployment"
@@ -24,7 +24,7 @@ func (s *Service) Run(ctx context.Context, interval time.Duration) error {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
-			log.Printf("deployment recovery: %v", err)
+			slog.Error("deployment recovery failed", "err", err)
 		}
 
 		select {

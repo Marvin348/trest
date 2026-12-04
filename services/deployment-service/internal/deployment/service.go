@@ -105,7 +105,7 @@ func (s *Service) Create(ctx context.Context,
 		return Deployment{}, fmt.Errorf("claim idempotency key: %w", err)
 	}
 
-	if err := s.eventRepo.Append(ctx, tx, event); err != nil {
+	if _, err := s.eventRepo.Append(ctx, tx, event); err != nil {
 		return Deployment{}, err
 	}
 

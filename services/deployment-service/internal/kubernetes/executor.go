@@ -48,7 +48,7 @@ func (e *Executor) Deploy(ctx context.Context,
 		return fmt.Errorf("prepare deployment environment: %w", err)
 	}
 
-	secret := createSecret(environment, message.ApplicationID)
+	secret := createSecret(environment, message.DeploymentID)
 
 	secretClient := e.client.CoreV1().Secrets(e.namespace)
 
@@ -149,9 +149,13 @@ func prepareEnvironment(
 	return values, nil
 }
 
+func secretName(deploymentID uuid.UUID) string {
+	return "deployment-" + deploymentID.String() + "-env"
+}
+
 func createSecret(environment map[string][]byte,
 	deploymentID uuid.UUID) *corev1.Secret {
-	secretName := "deployment-" + deploymentID.String() + "-env"
+	secretName := secretName(deploymentID)
 
 	secret := &corev1.Secret{
 		ObjectMeta: metav1.ObjectMeta{

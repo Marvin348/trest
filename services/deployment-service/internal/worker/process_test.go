@@ -86,9 +86,10 @@ func TestProcess(t *testing.T) {
 		rehydrated, err := deployment.Rehydrate(events)
 		require.NoError(t, err)
 		require.Equal(t, deployment.State{
-			ID:      state.ID,
-			Status:  deployment.StatusSucceeded,
-			Version: 3,
+			ID:        state.ID,
+			Status:    deployment.StatusSucceeded,
+			Version:   3,
+			StartedAt: events[1].CreatedAt,
 		}, rehydrated)
 	})
 
@@ -176,7 +177,7 @@ func TestProcess(t *testing.T) {
 
 				state := seedWorkerDeployment(t, db, initialStatus)
 				message := workerProcessMessage(t, db, state.ID)
-				
+
 				ctx := context.Background()
 				executorCalls := 0
 
@@ -547,15 +548,25 @@ func requireProcessState(t *testing.T, service *Service,
 	require.NoError(t, err)
 	require.Len(t, events, len(types))
 
+	var startedAt time.Time
 	for index, eventType := range types {
 		require.Equal(t, id, events[index].DeploymentID)
 		require.Equal(t, string(eventType), events[index].Type)
 		require.Equal(t, int64(index+1), events[index].Version)
 		require.Equal(t, 1, events[index].SchemaVersion)
+		if eventType == deployment.DeploymentStarted {
+			require.False(t, events[index].CreatedAt.IsZero())
+			startedAt = events[index].CreatedAt
+		}
 	}
 
 	rehydrated, err := deployment.Rehydrate(events)
 	require.NoError(t, err)
-	require.Equal(t, deployment.State{ID: id, Status: status, Version: int64(len(types))}, rehydrated)
+	require.Equal(t, deployment.State{
+		ID:        id,
+		Status:    status,
+		Version:   int64(len(types)),
+		StartedAt: startedAt,
+	}, rehydrated)
 	return events
 }

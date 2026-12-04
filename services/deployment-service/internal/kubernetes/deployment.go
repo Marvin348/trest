@@ -1,6 +1,8 @@
 package kubernetes
 
 import (
+	"uuid"
+
 	"example.com/trest/services/deployment-service/internal/deployment"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -8,11 +10,15 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
+func deploymentName(deploymentID uuid.UUID) string {
+	return "deployment-" + deploymentID.String()
+}
+
 func newDeployment(
 	message deployment.DeploymentRequestedMessage,
 	secretName string,
 ) *appsv1.Deployment {
-	name := "deployment-" + message.DeploymentID.String()
+	name := deploymentName(message.DeploymentID)
 
 	labels := map[string]string{
 		"app":            name,

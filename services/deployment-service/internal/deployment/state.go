@@ -2,15 +2,17 @@ package deployment
 
 import (
 	"fmt"
+	"time"
 	"uuid"
 
 	"example.com/trest/services/deployment-service/internal/eventstore"
 )
 
 type State struct {
-	ID      uuid.UUID
-	Status  Status
-	Version int64
+	ID        uuid.UUID
+	Status    Status
+	Version   int64
+	StartedAt time.Time
 }
 
 func Rehydrate(events []eventstore.Event) (State, error) {
@@ -56,7 +58,10 @@ func (s *State) Apply(event eventstore.Event) error {
 				s.Status, ErrInvalidTransition)
 		}
 
+		// The deployment timeout starts when processing begins,
+		// excluding time spent waiting in the queue.
 		s.Status = StatusRunning
+		s.StartedAt = event.CreatedAt
 
 	case DeploymentSucceeded:
 		if s.Status != StatusRunning {

@@ -7,9 +7,11 @@ import (
 	"os"
 	"sync"
 	"testing"
+	"time"
 
 	"example.com/trest/services/deployment-service/internal/deployment"
 	"example.com/trest/services/deployment-service/internal/eventstore"
+	"example.com/trest/services/deployment-service/internal/kubernetes"
 	"example.com/trest/services/deployment-service/internal/testutil"
 	"github.com/Marvin348/trest/packages/secretcrypto"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -22,16 +24,6 @@ var workerTestDB *pgxpool.Pool
 var workerTestDBCleanup func()
 var workerTestDBErr error
 var workerTestDBOnce sync.Once
-
-type workerTestExecutor func(
-	context.Context,
-	deployment.DeploymentRequestedMessage) error
-
-func (execute workerTestExecutor) Deploy(
-	ctx context.Context,
-	message deployment.DeploymentRequestedMessage) error {
-	return execute(ctx, message)
-}
 
 func TestMain(m *testing.M) {
 	code := m.Run()
@@ -54,6 +46,7 @@ func TestStartDeployment(t *testing.T) {
 	require.Equal(t, state.ID, updatedState.ID)
 	require.Equal(t, deployment.StatusRunning, updatedState.Status)
 	require.Equal(t, int64(2), updatedState.Version)
+	require.False(t, updatedState.StartedAt.IsZero())
 
 	savedDeployment, err := deploymentRepo.GetByID(context.Background(), state.ID)
 	require.NoError(t, err)
@@ -138,6 +131,7 @@ func TestFinishDeployment(t *testing.T) {
 			require.Equal(t, state.ID, rehydrated.ID)
 			require.Equal(t, testCase.expectedStatus, rehydrated.Status)
 			require.Equal(t, int64(3), rehydrated.Version)
+			require.Equal(t, state.StartedAt, rehydrated.StartedAt)
 		})
 	}
 }
@@ -188,7 +182,7 @@ func seedWorkerDeployment(
 	}
 	createdPayload, err := json.Marshal(data)
 	require.NoError(t, err)
-	
+
 	environment, err := json.Marshal(data.Environment)
 	require.NoError(t, err)
 
@@ -231,13 +225,15 @@ func seedWorkerDeployment(
 		eventTypes = append(eventTypes, deployment.DeploymentStarted)
 	}
 
+	var startedAt time.Time
 	for index, eventType := range eventTypes {
 		payload := json.RawMessage(`{}`)
 		if eventType == deployment.DeploymentCreated {
 			payload = json.RawMessage(createdPayload)
 		}
 
-		_, err := db.Exec(ctx, `
+		var createdAt time.Time
+		err := db.QueryRow(ctx, `
 			INSERT INTO deployment_events (
 				deployment_id,
 				version,
@@ -246,19 +242,63 @@ func seedWorkerDeployment(
 				payload
 			)
 			VALUES ($1, $2, $3, $4, $5)
+			RETURNING created_at
 		`,
 			deploymentID,
 			int64(index+1),
 			string(eventType),
 			1,
 			payload,
-		)
+		).Scan(&createdAt)
 		require.NoError(t, err)
+		if eventType == deployment.DeploymentStarted {
+			startedAt = createdAt
+		}
 	}
 
 	return deployment.State{
-		ID:      deploymentID,
-		Status:  status,
-		Version: int64(len(eventTypes)),
+		ID:        deploymentID,
+		Status:    status,
+		Version:   int64(len(eventTypes)),
+		StartedAt: startedAt,
 	}
+}
+
+type testExecutor struct {
+	deploy  func(context.Context, deployment.DeploymentRequestedMessage) error
+	status  func(context.Context, deployment.DeploymentRequestedMessage) (kubernetes.DeploymentStatus, error)
+	cleanup func(context.Context, uuid.UUID) error
+}
+
+func workerTestExecutor(
+	deploy func(context.Context, deployment.DeploymentRequestedMessage) error,
+) *testExecutor {
+	return &testExecutor{deploy: deploy}
+}
+
+func (e *testExecutor) Deploy(
+	ctx context.Context,
+	message deployment.DeploymentRequestedMessage) error {
+	return e.deploy(ctx, message)
+}
+
+// Without a configured status, the deployment does not exist yet and recovery deploys it.
+func (e *testExecutor) GetDeploymentStatus(
+	ctx context.Context,
+	message deployment.DeploymentRequestedMessage,
+) (kubernetes.DeploymentStatus, error) {
+	if e.status == nil {
+		return kubernetes.DeploymentNotFound, nil
+	}
+	return e.status(ctx, message)
+}
+
+func (e *testExecutor) Cleanup(
+	ctx context.Context,
+	deploymentID uuid.UUID,
+) error {
+	if e.cleanup != nil {
+		return e.cleanup(ctx, deploymentID)
+	}
+	return nil
 }

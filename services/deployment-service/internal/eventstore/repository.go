@@ -23,7 +23,7 @@ func (r *Repository) Append(
 	ctx context.Context,
 	tx pgx.Tx,
 	event Event,
-) error {
+) (Event, error) {
 	const query = `
 		INSERT INTO deployment_events (
 			deployment_id,
@@ -33,9 +33,11 @@ func (r *Repository) Append(
 			payload
 		)
 		VALUES ($1, $2, $3, $4, $5)
+		RETURNING id, deployment_id, version, type,
+		schema_version, payload, created_at
 	`
 
-	_, err := tx.Exec(
+	err := tx.QueryRow(
 		ctx,
 		query,
 		event.DeploymentID,
@@ -43,6 +45,14 @@ func (r *Repository) Append(
 		event.Type,
 		event.SchemaVersion,
 		event.Payload,
+	).Scan(
+		&event.ID,
+		&event.DeploymentID,
+		&event.Version,
+		&event.Type,
+		&event.SchemaVersion,
+		&event.Payload,
+		&event.CreatedAt,
 	)
 
 	if err != nil {
@@ -50,13 +60,13 @@ func (r *Repository) Append(
 
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" &&
 			pgErr.ConstraintName == "deployment_events_deployment_id_version_key" {
-			return fmt.Errorf("%w: %w", ErrConcurrencyConflict, err)
+			return Event{}, fmt.Errorf("%w: %w", ErrConcurrencyConflict, err)
 		}
 
-		return fmt.Errorf("append event: %w", err)
+		return Event{}, fmt.Errorf("append event: %w", err)
 	}
 
-	return nil
+	return event, nil
 }
 
 func (r *Repository) GetByDeploymentID(ctx context.Context,

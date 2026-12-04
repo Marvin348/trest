@@ -26,7 +26,7 @@ func TestRecoveryRun(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 
-		state := seedOldRunningDeployment(t, db)
+		state := seedOldRunningDeployment(t, db, time.Now())
 		deploymentRepo := deployment.NewRepository(db)
 
 		executorCalls := 0
@@ -70,7 +70,7 @@ func TestRecoveryRun(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 
-		stateA := seedOldRunningDeployment(t, db)
+		stateA := seedOldRunningDeployment(t, db, time.Now())
 		deploymentRepo := deployment.NewRepository(db)
 
 		executorCalls := 0
@@ -95,7 +95,7 @@ func TestRecoveryRun(t *testing.T) {
 				saved.Status == deployment.StatusSucceeded
 		}, 5*time.Second, 10*time.Millisecond)
 
-		stateB := seedOldRunningDeployment(t, db)
+		stateB := seedOldRunningDeployment(t, db, time.Now())
 
 		require.Eventually(t, func() bool {
 			saved, err := deploymentRepo.GetByID(ctx, stateB.ID)
@@ -123,7 +123,7 @@ func TestRecoveryRun(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 
-		stateA := seedOldRunningDeployment(t, db)
+		stateA := seedOldRunningDeployment(t, db, time.Now())
 		deploymentRepo := deployment.NewRepository(db)
 
 		executorCalls := 0
@@ -249,11 +249,168 @@ func TestRecoverySucceed(t *testing.T) {
 		require.NoError(t, err)
 
 		require.Equal(t, deployment.State{
-			ID:      state.ID,
-			Status:  deployment.StatusSucceeded,
-			Version: 3,
+			ID:        state.ID,
+			Status:    deployment.StatusSucceeded,
+			Version:   3,
+			StartedAt: state.StartedAt,
 		}, rehydrated)
 	})
+}
+
+func TestRecoverDeploymentStatus(t *testing.T) {
+	for _, testCase := range []struct {
+		name       string
+		k8sStatus  kubernetes.DeploymentStatus
+		wantStatus deployment.Status
+	}{
+		{
+			name:       "not found deploys and marks deployment succeeded",
+			k8sStatus:  kubernetes.DeploymentNotFound,
+			wantStatus: deployment.StatusSucceeded,
+		},
+		{
+			name:       "pending keeps deployment running",
+			k8sStatus:  kubernetes.DeploymentPending,
+			wantStatus: deployment.StatusRunning,
+		},
+		{
+			name:       "ready marks deployment succeeded without deploying",
+			k8sStatus:  kubernetes.DeploymentReady,
+			wantStatus: deployment.StatusSucceeded,
+		},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			db := requireWorkerTestDB(t)
+			testutil.ResetDB(t, db)
+
+			ctx := context.Background()
+			state := seedOldRunningDeployment(t, db, time.Now())
+
+			deployCalls := 0
+			executor := workerTestExecutor(func(context.Context, deployment.DeploymentRequestedMessage) error {
+				deployCalls++
+				return nil
+			})
+			executor.status = func(
+				context.Context,
+				deployment.DeploymentRequestedMessage,
+			) (kubernetes.DeploymentStatus, error) {
+				return testCase.k8sStatus, nil
+			}
+			service, deploymentRepo, eventRepo := newWorkerTestService(db, executor)
+
+			before, err := eventRepo.GetByDeploymentID(ctx, state.ID)
+			require.NoError(t, err)
+
+			err = service.RecoverRunningDeployments(ctx)
+			require.NoError(t, err)
+
+			// Only a missing Kubernetes deployment is deployed again.
+			if testCase.k8sStatus == kubernetes.DeploymentNotFound {
+				require.Equal(t, 1, deployCalls)
+			} else {
+				require.Zero(t, deployCalls)
+			}
+
+			saved, err := deploymentRepo.GetByID(ctx, state.ID)
+			require.NoError(t, err)
+			require.Equal(t, testCase.wantStatus, saved.Status)
+
+			after, err := eventRepo.GetByDeploymentID(ctx, state.ID)
+			require.NoError(t, err)
+
+			if testCase.wantStatus == deployment.StatusRunning {
+				require.Equal(t, before, after)
+				return
+			}
+
+			require.Len(t, after, 3)
+			require.Equal(t, before, after[:2])
+			require.Equal(t, string(deployment.DeploymentSucceeded), after[2].Type)
+		})
+	}
+}
+
+func TestRecoverDeploymentDeadline(t *testing.T) {
+	for _, testCase := range []struct {
+		name       string
+		cleanupErr error
+	}{
+		{name: "cleanup succeeds"},
+		{name: "cleanup failure still marks deployment failed", cleanupErr: errors.New("cleanup unavailable")},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			db := requireWorkerTestDB(t)
+			testutil.ResetDB(t, db)
+
+			ctx := context.Background()
+			startedAt := time.Now().Add(-20 * time.Minute)
+			state := seedOldRunningDeployment(t, db, startedAt)
+
+			deployCalls := 0
+			statusCalls := 0
+			cleanupCalls := 0
+
+			executor := workerTestExecutor(func(context.Context, deployment.DeploymentRequestedMessage) error {
+				deployCalls++
+				return nil
+			})
+			executor.status = func(context.Context, deployment.DeploymentRequestedMessage) (kubernetes.DeploymentStatus, error) {
+				statusCalls++
+				return kubernetes.DeploymentReady, nil
+			}
+			executor.cleanup = func(_ context.Context, deploymentID uuid.UUID) error {
+				cleanupCalls++
+				require.Equal(t, state.ID, deploymentID)
+				return testCase.cleanupErr
+			}
+
+			service, deploymentRepo, eventRepo := newWorkerTestService(db, executor)
+			before, err := eventRepo.GetByDeploymentID(ctx, state.ID)
+			require.NoError(t, err)
+			require.Len(t, before, 2)
+
+			err = service.RecoverRunningDeployments(ctx)
+			require.NoError(t, err)
+			require.Zero(t, deployCalls)
+			require.Zero(t, statusCalls)
+			require.Equal(t, 1, cleanupCalls)
+
+			saved, err := deploymentRepo.GetByID(ctx, state.ID)
+			require.NoError(t, err)
+			require.Equal(t, deployment.StatusFailed, saved.Status)
+
+			after, err := eventRepo.GetByDeploymentID(ctx, state.ID)
+			require.NoError(t, err)
+			require.Len(t, after, 3)
+			require.Equal(t, before, after[:2])
+			require.Equal(t, state.ID, after[2].DeploymentID)
+			require.Equal(t, string(deployment.DeploymentFailed), after[2].Type)
+			require.Equal(t, state.Version+1, after[2].Version)
+			require.Equal(t, 1, after[2].SchemaVersion)
+
+			var payload deployment.DeploymentFailedPayload
+			require.NoError(t, json.Unmarshal(after[2].Payload, &payload))
+			require.Equal(t, "DeploymentTimeout", payload.Reason)
+			require.Equal(t, ErrDeploymentTimeout.Error(), payload.Message)
+
+			rehydrated, err := deployment.Rehydrate(after)
+			require.NoError(t, err)
+			expectedState := state
+			expectedState.Status = deployment.StatusFailed
+			expectedState.Version++
+			require.Equal(t, expectedState, rehydrated)
+
+			// A subsequent recovery must not clean up or finish the deployment again.
+			require.NoError(t, service.RecoverRunningDeployments(ctx))
+			require.Equal(t, 1, cleanupCalls)
+			require.Zero(t, deployCalls)
+			require.Zero(t, statusCalls)
+			events, err := eventRepo.GetByDeploymentID(ctx, state.ID)
+			require.NoError(t, err)
+			require.Equal(t, after, events)
+		})
+	}
 }
 
 func TestRecovery(t *testing.T) {
@@ -351,7 +508,7 @@ func TestRecovery(t *testing.T) {
 
 		ctx := context.Background()
 
-		state := seedOldRunningDeployment(t, db)
+		state := seedOldRunningDeployment(t, db, time.Now())
 
 		executorCalls := 0
 
@@ -405,7 +562,7 @@ func TestRecovery(t *testing.T) {
 
 		ctx := context.Background()
 
-		state := seedOldRunningDeployment(t, db)
+		state := seedOldRunningDeployment(t, db, time.Now())
 
 		executionErr := errors.New("kubernetes unavailable")
 
@@ -440,7 +597,7 @@ func TestRecovery(t *testing.T) {
 
 		ctx := context.Background()
 
-		state := seedOldRunningDeployment(t, db)
+		state := seedOldRunningDeployment(t, db, time.Now())
 
 		executorCalls := 0
 
@@ -477,8 +634,8 @@ func TestRecovery(t *testing.T) {
 
 		ctx := context.Background()
 
-		failed := seedOldRunningDeployment(t, db)
-		next := seedOldRunningDeployment(t, db)
+		failed := seedOldRunningDeployment(t, db, time.Now())
+		next := seedOldRunningDeployment(t, db, time.Now())
 
 		_, err := db.Exec(ctx,
 			`UPDATE deployments SET updated_at = NOW() - INTERVAL '7 minutes' WHERE id = $1`, failed.ID)
@@ -534,7 +691,7 @@ func TestRecovery(t *testing.T) {
 
 			brokenID := seedRecoveryEventStream(t, db, testCase.events)
 
-			next := seedOldRunningDeployment(t, db)
+			next := seedOldRunningDeployment(t, db, time.Now())
 			_, err := db.Exec(ctx,
 				`UPDATE deployments SET updated_at = NOW() - INTERVAL '7 minutes' WHERE id = $1`, brokenID)
 			require.NoError(t, err)
@@ -620,7 +777,7 @@ func TestRecovery(t *testing.T) {
 
 			ctx := context.Background()
 
-			state := seedOldRunningDeployment(t, db)
+			state := seedOldRunningDeployment(t, db, time.Now())
 
 			otherService, _, eventRepo := newWorkerTestService(db, nil)
 			var otherEvents []eventstore.Event
@@ -689,13 +846,26 @@ func TestRecovery(t *testing.T) {
 	})
 }
 
-func seedOldRunningDeployment(t *testing.T, db *pgxpool.Pool) deployment.State {
+// startedAt is the time of the DeploymentStarted event, from which the recovery deadline is computed.
+func seedOldRunningDeployment(t *testing.T, db *pgxpool.Pool, startedAt time.Time) deployment.State {
 	t.Helper()
 
+	ctx := context.Background()
 	state := seedWorkerDeployment(t, db, deployment.StatusRunning)
 
-	_, err := db.Exec(context.Background(),
+	_, err := db.Exec(ctx,
 		`UPDATE deployments SET updated_at = NOW() - INTERVAL '6 minutes' WHERE id = $1`, state.ID)
+	require.NoError(t, err)
+
+	_, err = db.Exec(ctx,
+		`UPDATE deployment_events SET created_at = $2 WHERE deployment_id = $1 AND type = $3`,
+		state.ID, startedAt, string(deployment.DeploymentStarted))
+	require.NoError(t, err)
+
+	// Rehydrate so StartedAt matches what recovery reads from the database.
+	events, err := eventstore.NewRepository(db).GetByDeploymentID(ctx, state.ID)
+	require.NoError(t, err)
+	state, err = deployment.Rehydrate(events)
 	require.NoError(t, err)
 	return state
 }

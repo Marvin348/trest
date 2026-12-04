@@ -10,6 +10,7 @@ import (
 
 	"example.com/trest/services/deployment-service/internal/deployment"
 	"example.com/trest/services/deployment-service/internal/eventstore"
+	"example.com/trest/services/deployment-service/internal/kubernetes"
 )
 
 func (s *Service) Run(ctx context.Context, interval time.Duration) error {
@@ -92,17 +93,52 @@ func (s *Service) recoverDeployment(
 	state deployment.State,
 	message deployment.DeploymentRequestedMessage,
 ) error {
-	executionErr := s.executeDeployment(ctx, message)
+	const deploymentTimeout = 15 * time.Minute
+	deadline := state.StartedAt.Add(deploymentTimeout)
 
-	if executionErr == nil {
+	if time.Now().After(deadline) {
+		if err := s.executor.Cleanup(ctx, message.DeploymentID); err != nil {
+			slog.Error("deployment cleanup faild",
+				"deployment_id", state.ID,
+				"error", err,
+			)
+		}
+
+		return s.finishDeploymentSafely(ctx, state, ErrDeploymentTimeout)
+	}
+
+	status, err := s.executor.GetDeploymentStatus(ctx, message)
+	if err != nil {
+		if isPermanentDeploymentError(err) {
+			return s.finishDeploymentSafely(ctx, state, err)
+		}
+		return err
+	}
+
+	switch status {
+	case kubernetes.DeploymentNotFound:
+		executionErr := s.executeDeployment(ctx, message)
+
+		if executionErr == nil {
+			return s.finishDeploymentSafely(ctx, state, nil)
+		}
+
+		if isPermanentDeploymentError(executionErr) {
+			return s.finishDeploymentSafely(ctx, state, executionErr)
+		}
+
+		return fmt.Errorf("execute kubernetes deployment: %w", executionErr)
+
+	case kubernetes.DeploymentPending:
+		return nil
+
+	case kubernetes.DeploymentReady:
 		return s.finishDeploymentSafely(ctx, state, nil)
-	}
 
-	if isPermanentDeploymentError(executionErr) {
-		return s.finishDeploymentSafely(ctx, state, executionErr)
+	default:
+		return fmt.Errorf("unexpcted kubernets deployment status: %s",
+			status)
 	}
-
-	return fmt.Errorf("execute kubernetes deployment: %w", executionErr)
 }
 
 func requestedMessageFromEvents(

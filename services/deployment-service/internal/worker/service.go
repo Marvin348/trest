@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"time"
+	"uuid"
 
 	"example.com/trest/services/deployment-service/internal/deployment"
 	"example.com/trest/services/deployment-service/internal/eventstore"
@@ -20,6 +21,16 @@ type DeploymentExecutor interface {
 	Deploy(
 		ctx context.Context,
 		message deployment.DeploymentRequestedMessage,
+	) error
+
+	GetDeploymentStatus(
+		ctx context.Context,
+		message deployment.DeploymentRequestedMessage,
+	) (kubernetes.DeploymentStatus, error)
+
+	Cleanup(
+		ctx context.Context,
+		deploymentID uuid.UUID,
 	) error
 }
 
@@ -115,11 +126,6 @@ func (s *Service) startDeployment(ctx context.Context,
 		Payload:       json.RawMessage(`{}`),
 	}
 
-	updatedState := state
-	if err := updatedState.Apply(startedEvent); err != nil {
-		return deployment.State{}, err
-	}
-
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return deployment.State{},
@@ -127,12 +133,17 @@ func (s *Service) startDeployment(ctx context.Context,
 	}
 	defer tx.Rollback(ctx)
 
-	err = s.eventRepo.Append(ctx, tx, startedEvent)
+	savedEvent, err := s.eventRepo.Append(ctx, tx, startedEvent)
 	if err != nil {
 		return deployment.State{},
 			fmt.Errorf(
 				"append deployment started event (deployment_id=%s): %w",
 				state.ID, err)
+	}
+
+	updatedState := state
+	if err := updatedState.Apply(savedEvent); err != nil {
+		return deployment.State{}, err
 	}
 
 	err = s.deploymentRepo.UpdateStatus(ctx, tx,
@@ -227,7 +238,7 @@ func (s *Service) finishDeployment(ctx context.Context,
 	}
 	defer tx.Rollback(ctx)
 
-	err = s.eventRepo.Append(ctx, tx, finishedEvent)
+	_, err = s.eventRepo.Append(ctx, tx, finishedEvent)
 	if err != nil {
 		return fmt.Errorf("append deployment finished event (deployment_id=%s): %w",
 			state.ID, err)
@@ -253,6 +264,8 @@ func (s *Service) finishDeployment(ctx context.Context,
 
 func deploymentFailureReason(err error) string {
 	switch {
+	case errors.Is(err, ErrDeploymentTimeout):
+		return "DeploymentTimeout"
 	case errors.Is(err, kubernetes.ErrDeploymentMismatch):
 		return "DeploymentMismatch"
 	case errors.Is(err, kubernetes.ErrSecretMismatch):

@@ -10,6 +10,12 @@ The application uses Docker Compose to run its services and supporting infrastru
 - **RabbitMQ** – Asynchronous messaging between services
 - **Kubernetes** – Execution and management of application deployments
 
+### MCP Server
+
+Trest provides a Dockerized MCP server that enables AI clients to create projects, applications, and deployments through standardized tools. The server communicates with the Project Service via its REST API and uses the Stdio transport for MCP communication. Structured tool responses allow AI clients to combine multiple operations into a single workflow.
+
+Authentication and authorization between the MCP server and the REST API are not yet implemented. The current implementation is intended for local development.
+
 ### 🛠️ Tech Stack
 
 - **Language:** Go
@@ -60,4 +66,3 @@ docker compose down
 ```
 
 **Note:** Kubernetes must be running and accessible to the Deployment Worker for deployments to execute successfully.
-

@@ -22,3 +22,6 @@ coverage/
 # Locale Kubernetes-Konfiguration
 local/
 *kubeconfig*
+
+# MCP Server
+/services/mcp-server/trest-mcp

@@ -4,6 +4,7 @@ use (
 	./contracts
 	./packages/secretcrypto
 	./services/deployment-service
+	./services/mcp-server
 	./services/project-service
 )
 

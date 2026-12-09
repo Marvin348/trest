@@ -12,6 +12,10 @@ type CreateDeploymentInput struct {
 	IdempotencyKey string `json:"idempotency_key" jsonschema:"A valid non-zero UUID sent as the Idempotency-Key HTTP header. Use a new UUID for each new deployment. Reuse the same UUID when retrying the same deployment request."`
 }
 
+type ListDeploymentsInput struct {
+	ApplicationID string `json:"application_id" jsonschema:"ID of an existing application. Never guess or generate an ID. Ask the user if the ID cannot be determined."`
+}
+
 func RegisterDeploymentTools(
 	server *mcp.Server,
 	client *trestclient.Client,
@@ -37,6 +41,28 @@ func RegisterDeploymentTools(
 			}
 
 			return nil, deployment, nil
+		},
+	)
+
+	mcp.AddTool(
+		server,
+		&mcp.Tool{
+			Name:        "list_deployments",
+			Description: "Lists all deployments of an existing application, including their current status. Returns an empty list if no deployments exist. Never creates applications or deployments.",
+		},
+
+		func(ctx context.Context,
+			req *mcp.CallToolRequest,
+			input ListDeploymentsInput,
+		) (*mcp.CallToolResult, *trestclient.ListDeploymentsOutput, error) {
+			deployments, err := client.ListDeployments(input.ApplicationID)
+			if err != nil {
+				return nil, nil, err
+			}
+
+			return nil, &trestclient.ListDeploymentsOutput{
+				Deployments: deployments,
+			}, nil
 		},
 	)
 }

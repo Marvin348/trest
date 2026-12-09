@@ -2,13 +2,14 @@
 // versions:
 // 	protoc-gen-go v1.36.12
 // 	protoc        v7.36.2
-// source: deployment/v1/deployment.proto
+// source: contracts/deployment/v1/deployment.proto
 
 package deploymentv1
 
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -40,7 +41,7 @@ type CreateDeploymentRequest struct {
 
 func (x *CreateDeploymentRequest) Reset() {
 	*x = CreateDeploymentRequest{}
-	mi := &file_deployment_v1_deployment_proto_msgTypes[0]
+	mi := &file_contracts_deployment_v1_deployment_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -52,7 +53,7 @@ func (x *CreateDeploymentRequest) String() string {
 func (*CreateDeploymentRequest) ProtoMessage() {}
 
 func (x *CreateDeploymentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_deployment_v1_deployment_proto_msgTypes[0]
+	mi := &file_contracts_deployment_v1_deployment_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -65,7 +66,7 @@ func (x *CreateDeploymentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateDeploymentRequest.ProtoReflect.Descriptor instead.
 func (*CreateDeploymentRequest) Descriptor() ([]byte, []int) {
-	return file_deployment_v1_deployment_proto_rawDescGZIP(), []int{0}
+	return file_contracts_deployment_v1_deployment_proto_rawDescGZIP(), []int{0}
 }
 
 func (x *CreateDeploymentRequest) GetRequestId() string {
@@ -155,7 +156,7 @@ type CreateDeploymentResponse struct {
 
 func (x *CreateDeploymentResponse) Reset() {
 	*x = CreateDeploymentResponse{}
-	mi := &file_deployment_v1_deployment_proto_msgTypes[1]
+	mi := &file_contracts_deployment_v1_deployment_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -167,7 +168,7 @@ func (x *CreateDeploymentResponse) String() string {
 func (*CreateDeploymentResponse) ProtoMessage() {}
 
 func (x *CreateDeploymentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_deployment_v1_deployment_proto_msgTypes[1]
+	mi := &file_contracts_deployment_v1_deployment_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -180,7 +181,7 @@ func (x *CreateDeploymentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateDeploymentResponse.ProtoReflect.Descriptor instead.
 func (*CreateDeploymentResponse) Descriptor() ([]byte, []int) {
-	return file_deployment_v1_deployment_proto_rawDescGZIP(), []int{1}
+	return file_contracts_deployment_v1_deployment_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *CreateDeploymentResponse) GetDeploymentId() string {
@@ -197,11 +198,231 @@ func (x *CreateDeploymentResponse) GetStatus() string {
 	return ""
 }
 
-var File_deployment_v1_deployment_proto protoreflect.FileDescriptor
+type ListDeploymentsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ApplicationId string                 `protobuf:"bytes,1,opt,name=application_id,json=applicationId,proto3" json:"application_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
 
-const file_deployment_v1_deployment_proto_rawDesc = "" +
+func (x *ListDeploymentsRequest) Reset() {
+	*x = ListDeploymentsRequest{}
+	mi := &file_contracts_deployment_v1_deployment_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListDeploymentsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListDeploymentsRequest) ProtoMessage() {}
+
+func (x *ListDeploymentsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_deployment_v1_deployment_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListDeploymentsRequest.ProtoReflect.Descriptor instead.
+func (*ListDeploymentsRequest) Descriptor() ([]byte, []int) {
+	return file_contracts_deployment_v1_deployment_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *ListDeploymentsRequest) GetApplicationId() string {
+	if x != nil {
+		return x.ApplicationId
+	}
+	return ""
+}
+
+type ListDeploymentsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Deployments   []*DeploymentDetails   `protobuf:"bytes,1,rep,name=deployments,proto3" json:"deployments,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListDeploymentsResponse) Reset() {
+	*x = ListDeploymentsResponse{}
+	mi := &file_contracts_deployment_v1_deployment_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListDeploymentsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListDeploymentsResponse) ProtoMessage() {}
+
+func (x *ListDeploymentsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_deployment_v1_deployment_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListDeploymentsResponse.ProtoReflect.Descriptor instead.
+func (*ListDeploymentsResponse) Descriptor() ([]byte, []int) {
+	return file_contracts_deployment_v1_deployment_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *ListDeploymentsResponse) GetDeployments() []*DeploymentDetails {
+	if x != nil {
+		return x.Deployments
+	}
+	return nil
+}
+
+type DeploymentDetails struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	Id              string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	ApplicationId   string                 `protobuf:"bytes,2,opt,name=application_id,json=applicationId,proto3" json:"application_id,omitempty"`
+	Status          string                 `protobuf:"bytes,3,opt,name=status,proto3" json:"status,omitempty"`
+	Image           string                 `protobuf:"bytes,4,opt,name=image,proto3" json:"image,omitempty"`
+	Replicas        int32                  `protobuf:"varint,5,opt,name=replicas,proto3" json:"replicas,omitempty"`
+	ContainerPort   int32                  `protobuf:"varint,6,opt,name=container_port,json=containerPort,proto3" json:"container_port,omitempty"`
+	CpuRequestM     int32                  `protobuf:"varint,7,opt,name=cpu_request_m,json=cpuRequestM,proto3" json:"cpu_request_m,omitempty"`
+	CpuLimitM       int32                  `protobuf:"varint,8,opt,name=cpu_limit_m,json=cpuLimitM,proto3" json:"cpu_limit_m,omitempty"`
+	MemoryRequestMi int32                  `protobuf:"varint,9,opt,name=memory_request_mi,json=memoryRequestMi,proto3" json:"memory_request_mi,omitempty"`
+	MemoryLimitMi   int32                  `protobuf:"varint,10,opt,name=memory_limit_mi,json=memoryLimitMi,proto3" json:"memory_limit_mi,omitempty"`
+	CreatedAt       *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	UpdatedAt       *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *DeploymentDetails) Reset() {
+	*x = DeploymentDetails{}
+	mi := &file_contracts_deployment_v1_deployment_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeploymentDetails) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeploymentDetails) ProtoMessage() {}
+
+func (x *DeploymentDetails) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_deployment_v1_deployment_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeploymentDetails.ProtoReflect.Descriptor instead.
+func (*DeploymentDetails) Descriptor() ([]byte, []int) {
+	return file_contracts_deployment_v1_deployment_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *DeploymentDetails) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *DeploymentDetails) GetApplicationId() string {
+	if x != nil {
+		return x.ApplicationId
+	}
+	return ""
+}
+
+func (x *DeploymentDetails) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *DeploymentDetails) GetImage() string {
+	if x != nil {
+		return x.Image
+	}
+	return ""
+}
+
+func (x *DeploymentDetails) GetReplicas() int32 {
+	if x != nil {
+		return x.Replicas
+	}
+	return 0
+}
+
+func (x *DeploymentDetails) GetContainerPort() int32 {
+	if x != nil {
+		return x.ContainerPort
+	}
+	return 0
+}
+
+func (x *DeploymentDetails) GetCpuRequestM() int32 {
+	if x != nil {
+		return x.CpuRequestM
+	}
+	return 0
+}
+
+func (x *DeploymentDetails) GetCpuLimitM() int32 {
+	if x != nil {
+		return x.CpuLimitM
+	}
+	return 0
+}
+
+func (x *DeploymentDetails) GetMemoryRequestMi() int32 {
+	if x != nil {
+		return x.MemoryRequestMi
+	}
+	return 0
+}
+
+func (x *DeploymentDetails) GetMemoryLimitMi() int32 {
+	if x != nil {
+		return x.MemoryLimitMi
+	}
+	return 0
+}
+
+func (x *DeploymentDetails) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
+func (x *DeploymentDetails) GetUpdatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.UpdatedAt
+	}
+	return nil
+}
+
+var File_contracts_deployment_v1_deployment_proto protoreflect.FileDescriptor
+
+const file_contracts_deployment_v1_deployment_proto_rawDesc = "" +
 	"\n" +
-	"\x1edeployment/v1/deployment.proto\x12\x13trest.deployment.v1\"\x90\x04\n" +
+	"(contracts/deployment/v1/deployment.proto\x12\x13trest.deployment.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x90\x04\n" +
 	"\x17CreateDeploymentRequest\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12%\n" +
@@ -222,59 +443,89 @@ const file_deployment_v1_deployment_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"W\n" +
 	"\x18CreateDeploymentResponse\x12#\n" +
 	"\rdeployment_id\x18\x01 \x01(\tR\fdeploymentId\x12\x16\n" +
-	"\x06status\x18\x02 \x01(\tR\x06status2\x84\x01\n" +
+	"\x06status\x18\x02 \x01(\tR\x06status\"?\n" +
+	"\x16ListDeploymentsRequest\x12%\n" +
+	"\x0eapplication_id\x18\x01 \x01(\tR\rapplicationId\"c\n" +
+	"\x17ListDeploymentsResponse\x12H\n" +
+	"\vdeployments\x18\x01 \x03(\v2&.trest.deployment.v1.DeploymentDetailsR\vdeployments\"\xc9\x03\n" +
+	"\x11DeploymentDetails\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12%\n" +
+	"\x0eapplication_id\x18\x02 \x01(\tR\rapplicationId\x12\x16\n" +
+	"\x06status\x18\x03 \x01(\tR\x06status\x12\x14\n" +
+	"\x05image\x18\x04 \x01(\tR\x05image\x12\x1a\n" +
+	"\breplicas\x18\x05 \x01(\x05R\breplicas\x12%\n" +
+	"\x0econtainer_port\x18\x06 \x01(\x05R\rcontainerPort\x12\"\n" +
+	"\rcpu_request_m\x18\a \x01(\x05R\vcpuRequestM\x12\x1e\n" +
+	"\vcpu_limit_m\x18\b \x01(\x05R\tcpuLimitM\x12*\n" +
+	"\x11memory_request_mi\x18\t \x01(\x05R\x0fmemoryRequestMi\x12&\n" +
+	"\x0fmemory_limit_mi\x18\n" +
+	" \x01(\x05R\rmemoryLimitMi\x129\n" +
+	"\n" +
+	"created_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
+	"\n" +
+	"updated_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt2\xf2\x01\n" +
 	"\x11DeploymentService\x12o\n" +
-	"\x10CreateDeployment\x12,.trest.deployment.v1.CreateDeploymentRequest\x1a-.trest.deployment.v1.CreateDeploymentResponseB8Z6example.com/trest/contracts/deployment/v1;deploymentv1b\x06proto3"
+	"\x10CreateDeployment\x12,.trest.deployment.v1.CreateDeploymentRequest\x1a-.trest.deployment.v1.CreateDeploymentResponse\x12l\n" +
+	"\x0fListDeployments\x12+.trest.deployment.v1.ListDeploymentsRequest\x1a,.trest.deployment.v1.ListDeploymentsResponseB8Z6example.com/trest/contracts/deployment/v1;deploymentv1b\x06proto3"
 
 var (
-	file_deployment_v1_deployment_proto_rawDescOnce sync.Once
-	file_deployment_v1_deployment_proto_rawDescData []byte
+	file_contracts_deployment_v1_deployment_proto_rawDescOnce sync.Once
+	file_contracts_deployment_v1_deployment_proto_rawDescData []byte
 )
 
-func file_deployment_v1_deployment_proto_rawDescGZIP() []byte {
-	file_deployment_v1_deployment_proto_rawDescOnce.Do(func() {
-		file_deployment_v1_deployment_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_deployment_v1_deployment_proto_rawDesc), len(file_deployment_v1_deployment_proto_rawDesc)))
+func file_contracts_deployment_v1_deployment_proto_rawDescGZIP() []byte {
+	file_contracts_deployment_v1_deployment_proto_rawDescOnce.Do(func() {
+		file_contracts_deployment_v1_deployment_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_contracts_deployment_v1_deployment_proto_rawDesc), len(file_contracts_deployment_v1_deployment_proto_rawDesc)))
 	})
-	return file_deployment_v1_deployment_proto_rawDescData
+	return file_contracts_deployment_v1_deployment_proto_rawDescData
 }
 
-var file_deployment_v1_deployment_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
-var file_deployment_v1_deployment_proto_goTypes = []any{
+var file_contracts_deployment_v1_deployment_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_contracts_deployment_v1_deployment_proto_goTypes = []any{
 	(*CreateDeploymentRequest)(nil),  // 0: trest.deployment.v1.CreateDeploymentRequest
 	(*CreateDeploymentResponse)(nil), // 1: trest.deployment.v1.CreateDeploymentResponse
-	nil,                              // 2: trest.deployment.v1.CreateDeploymentRequest.EnvironmentEntry
+	(*ListDeploymentsRequest)(nil),   // 2: trest.deployment.v1.ListDeploymentsRequest
+	(*ListDeploymentsResponse)(nil),  // 3: trest.deployment.v1.ListDeploymentsResponse
+	(*DeploymentDetails)(nil),        // 4: trest.deployment.v1.DeploymentDetails
+	nil,                              // 5: trest.deployment.v1.CreateDeploymentRequest.EnvironmentEntry
+	(*timestamppb.Timestamp)(nil),    // 6: google.protobuf.Timestamp
 }
-var file_deployment_v1_deployment_proto_depIdxs = []int32{
-	2, // 0: trest.deployment.v1.CreateDeploymentRequest.environment:type_name -> trest.deployment.v1.CreateDeploymentRequest.EnvironmentEntry
-	0, // 1: trest.deployment.v1.DeploymentService.CreateDeployment:input_type -> trest.deployment.v1.CreateDeploymentRequest
-	1, // 2: trest.deployment.v1.DeploymentService.CreateDeployment:output_type -> trest.deployment.v1.CreateDeploymentResponse
-	2, // [2:3] is the sub-list for method output_type
-	1, // [1:2] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+var file_contracts_deployment_v1_deployment_proto_depIdxs = []int32{
+	5, // 0: trest.deployment.v1.CreateDeploymentRequest.environment:type_name -> trest.deployment.v1.CreateDeploymentRequest.EnvironmentEntry
+	4, // 1: trest.deployment.v1.ListDeploymentsResponse.deployments:type_name -> trest.deployment.v1.DeploymentDetails
+	6, // 2: trest.deployment.v1.DeploymentDetails.created_at:type_name -> google.protobuf.Timestamp
+	6, // 3: trest.deployment.v1.DeploymentDetails.updated_at:type_name -> google.protobuf.Timestamp
+	0, // 4: trest.deployment.v1.DeploymentService.CreateDeployment:input_type -> trest.deployment.v1.CreateDeploymentRequest
+	2, // 5: trest.deployment.v1.DeploymentService.ListDeployments:input_type -> trest.deployment.v1.ListDeploymentsRequest
+	1, // 6: trest.deployment.v1.DeploymentService.CreateDeployment:output_type -> trest.deployment.v1.CreateDeploymentResponse
+	3, // 7: trest.deployment.v1.DeploymentService.ListDeployments:output_type -> trest.deployment.v1.ListDeploymentsResponse
+	6, // [6:8] is the sub-list for method output_type
+	4, // [4:6] is the sub-list for method input_type
+	4, // [4:4] is the sub-list for extension type_name
+	4, // [4:4] is the sub-list for extension extendee
+	0, // [0:4] is the sub-list for field type_name
 }
 
-func init() { file_deployment_v1_deployment_proto_init() }
-func file_deployment_v1_deployment_proto_init() {
-	if File_deployment_v1_deployment_proto != nil {
+func init() { file_contracts_deployment_v1_deployment_proto_init() }
+func file_contracts_deployment_v1_deployment_proto_init() {
+	if File_contracts_deployment_v1_deployment_proto != nil {
 		return
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
-			RawDescriptor: unsafe.Slice(unsafe.StringData(file_deployment_v1_deployment_proto_rawDesc), len(file_deployment_v1_deployment_proto_rawDesc)),
+			RawDescriptor: unsafe.Slice(unsafe.StringData(file_contracts_deployment_v1_deployment_proto_rawDesc), len(file_contracts_deployment_v1_deployment_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   3,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
-		GoTypes:           file_deployment_v1_deployment_proto_goTypes,
-		DependencyIndexes: file_deployment_v1_deployment_proto_depIdxs,
-		MessageInfos:      file_deployment_v1_deployment_proto_msgTypes,
+		GoTypes:           file_contracts_deployment_v1_deployment_proto_goTypes,
+		DependencyIndexes: file_contracts_deployment_v1_deployment_proto_depIdxs,
+		MessageInfos:      file_contracts_deployment_v1_deployment_proto_msgTypes,
 	}.Build()
-	File_deployment_v1_deployment_proto = out.File
-	file_deployment_v1_deployment_proto_goTypes = nil
-	file_deployment_v1_deployment_proto_depIdxs = nil
+	File_contracts_deployment_v1_deployment_proto = out.File
+	file_contracts_deployment_v1_deployment_proto_goTypes = nil
+	file_contracts_deployment_v1_deployment_proto_depIdxs = nil
 }

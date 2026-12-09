@@ -2,25 +2,29 @@ package grpc
 
 import (
 	"context"
+	"errors"
+	"uuid"
 
 	deploymentv1 "example.com/trest/contracts/deployment/v1"
 	"example.com/trest/services/deployment-service/internal/deployment"
+	"example.com/trest/services/deployment-service/internal/deployment/command"
+	"example.com/trest/services/deployment-service/internal/deployment/query"
 	"example.com/trest/services/deployment-service/internal/eventstore"
-
-	"errors"
-
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
 
 type Server struct {
 	deploymentv1.UnimplementedDeploymentServiceServer
-	service *deployment.Service
+	commandService *command.Service
+	queryRepo      *query.Repository
 }
 
-func NewServer(service *deployment.Service) *Server {
+func NewServer(commandService *command.Service,
+	queryRepo *query.Repository) *Server {
 	return &Server{
-		service: service,
+		commandService: commandService,
+		queryRepo:      queryRepo,
 	}
 }
 
@@ -34,7 +38,7 @@ func (s *Server) CreateDeployment(
 		return nil, err
 	}
 
-	result, err := s.service.Create(ctx, params)
+	result, err := s.commandService.Create(ctx, params)
 
 	if err != nil {
 		switch {
@@ -64,5 +68,36 @@ func (s *Server) CreateDeployment(
 	return &deploymentv1.CreateDeploymentResponse{
 		DeploymentId: result.ID.String(),
 		Status:       string(result.Status),
+	}, nil
+}
+
+func (s *Server) ListDeployments(ctx context.Context,
+	req *deploymentv1.ListDeploymentsRequest,
+) (*deploymentv1.ListDeploymentsResponse, error) {
+	applicationID, err := uuid.Parse(req.GetApplicationId())
+	if err != nil {
+		return nil, status.Error(
+			codes.InvalidArgument,
+			"invalid application_id",
+		)
+	}
+
+	deployments, err := s.queryRepo.ListDeployments(ctx, applicationID)
+
+	if err != nil {
+		switch {
+		case errors.Is(err, context.Canceled):
+			return nil, status.Error(codes.Canceled, "request canceled")
+
+		case errors.Is(err, context.DeadlineExceeded):
+			return nil, status.Error(codes.DeadlineExceeded, "deadline exceeded")
+
+		default:
+			return nil, status.Error(codes.Internal, "failed to list deployments")
+		}
+	}
+
+	return &deploymentv1.ListDeploymentsResponse{
+		Deployments: mapDeploymentsToProto(deployments),
 	}, nil
 }

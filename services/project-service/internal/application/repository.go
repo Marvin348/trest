@@ -122,3 +122,22 @@ func (r *Repository) FindDeployConfigByID(
 
 	return app, nil
 }
+
+func (r *Repository) ExistsByID(ctx context.Context,
+	id uuid.UUID) (bool, error) {
+	const query = `
+		SELECT EXISTS (
+				SELECT 1
+				FROM applications
+				WHERE id = $1
+		)
+		`
+
+	var exists bool
+	err := r.db.QueryRow(ctx, query, id).Scan(&exists)
+	if err != nil {
+		return false, err
+	}
+
+	return exists, nil
+}

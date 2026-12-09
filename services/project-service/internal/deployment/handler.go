@@ -55,3 +55,26 @@ func (h *Handler) Deploy(w http.ResponseWriter, r *http.Request) {
 		slog.Error("send deploy response", "error", err)
 	}
 }
+
+func (h *Handler) ListDeployments(w http.ResponseWriter, r *http.Request) {
+	applicationID, err := uuid.Parse(r.PathValue("applicationId"))
+	if err != nil || applicationID == uuid.Nil() {
+		httpx.WriteError(w, &apperror.AppError{
+			Code:    apperror.Validation,
+			Message: "Invalid applicationId",
+			Cause:   err,
+		})
+		return
+	}
+
+	listDeployments, err := h.service.ListDeployments(
+		r.Context(), applicationID)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+
+	if err := httpx.WriteJSON(w, http.StatusOK, listDeployments); err != nil {
+		slog.Error("list deployments response", "error", err)
+	}
+}

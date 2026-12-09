@@ -2,11 +2,16 @@ syntax = "proto3";
 
 package trest.deployment.v1;
 
+import "google/protobuf/timestamp.proto";
+
 option go_package = "example.com/trest/contracts/deployment/v1;deploymentv1";
 
 service DeploymentService {
   rpc CreateDeployment(CreateDeploymentRequest)
       returns (CreateDeploymentResponse);
+
+  rpc ListDeployments(ListDeploymentsRequest)
+      returns (ListDeploymentsResponse);
 }
 
 message CreateDeploymentRequest {
@@ -30,4 +35,30 @@ message CreateDeploymentRequest {
 message CreateDeploymentResponse {
   string deployment_id = 1;
   string status = 2;
+}
+
+message ListDeploymentsRequest {
+  string application_id = 1;
+}
+
+message ListDeploymentsResponse {
+  repeated DeploymentDetails deployments = 1;
+}
+
+message DeploymentDetails {
+  string id = 1;
+  string application_id = 2;
+  string status = 3;
+  string image = 4;
+  int32 replicas = 5;
+  int32 container_port = 6;
+
+  int32 cpu_request_m = 7;
+  int32 cpu_limit_m = 8;
+
+  int32 memory_request_mi = 9;
+  int32 memory_limit_mi = 10;
+
+  google.protobuf.Timestamp created_at = 11;
+  google.protobuf.Timestamp updated_at = 12;
 }

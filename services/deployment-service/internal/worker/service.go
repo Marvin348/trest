@@ -9,6 +9,8 @@ import (
 	"uuid"
 
 	"example.com/trest/services/deployment-service/internal/deployment"
+	"example.com/trest/services/deployment-service/internal/deployment/command"
+	"example.com/trest/services/deployment-service/internal/deployment/query"
 	"example.com/trest/services/deployment-service/internal/eventstore"
 	"example.com/trest/services/deployment-service/internal/kubernetes"
 	"example.com/trest/services/deployment-service/internal/platform/monitoring"
@@ -36,18 +38,21 @@ type DeploymentExecutor interface {
 
 type Service struct {
 	eventRepo      *eventstore.Repository
-	deploymentRepo *deployment.Repository
+	deploymentRepo *command.Repository
+	queryRepo      *query.Repository
 	db             *pgxpool.Pool
 	executor       DeploymentExecutor
 }
 
 func NewService(eventRepo *eventstore.Repository,
-	deploymentRepo *deployment.Repository,
+	deploymentRepo *command.Repository,
+	queryRepo *query.Repository,
 	db *pgxpool.Pool,
 	executor DeploymentExecutor) *Service {
 	return &Service{
 		eventRepo:      eventRepo,
 		deploymentRepo: deploymentRepo,
+		queryRepo:      queryRepo,
 		db:             db,
 		executor:       executor,
 	}

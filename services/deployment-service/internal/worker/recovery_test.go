@@ -7,15 +7,16 @@ import (
 	"fmt"
 	"testing"
 	"time"
+	"uuid"
 
 	"example.com/trest/services/deployment-service/internal/deployment"
+	"example.com/trest/services/deployment-service/internal/deployment/query"
 	"example.com/trest/services/deployment-service/internal/eventstore"
 	"example.com/trest/services/deployment-service/internal/kubernetes"
 	"example.com/trest/services/deployment-service/internal/testutil"
 	"github.com/Marvin348/trest/packages/secretcrypto"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
-	"uuid"
 )
 
 func TestRecoveryRun(t *testing.T) {
@@ -27,7 +28,7 @@ func TestRecoveryRun(t *testing.T) {
 		defer cancel()
 
 		state := seedOldRunningDeployment(t, db, time.Now())
-		deploymentRepo := deployment.NewRepository(db)
+		deploymentRepo := query.NewRepository(db)
 
 		executorCalls := 0
 
@@ -71,7 +72,7 @@ func TestRecoveryRun(t *testing.T) {
 		defer cancel()
 
 		stateA := seedOldRunningDeployment(t, db, time.Now())
-		deploymentRepo := deployment.NewRepository(db)
+		deploymentRepo := query.NewRepository(db)
 
 		executorCalls := 0
 
@@ -124,7 +125,7 @@ func TestRecoveryRun(t *testing.T) {
 		defer cancel()
 
 		stateA := seedOldRunningDeployment(t, db, time.Now())
-		deploymentRepo := deployment.NewRepository(db)
+		deploymentRepo := query.NewRepository(db)
 
 		executorCalls := 0
 
@@ -175,7 +176,7 @@ func TestRecoverySucceed(t *testing.T) {
 		ctx := context.Background()
 		state := seedWorkerDeployment(t, db, deployment.StatusRunning)
 
-		deploymentRepo := deployment.NewRepository(db)
+		deploymentRepo := query.NewRepository(db)
 		savedDeployment, err := deploymentRepo.GetByID(ctx, state.ID)
 		require.NoError(t, err)
 

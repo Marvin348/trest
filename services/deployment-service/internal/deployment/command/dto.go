@@ -1,8 +1,9 @@
-package deployment
+package command
 
 import (
-	"github.com/Marvin348/trest/packages/secretcrypto"
 	"uuid"
+
+	"github.com/Marvin348/trest/packages/secretcrypto"
 )
 
 type CreateDeploymentParams struct {

@@ -6,12 +6,13 @@ import (
 	"fmt"
 	"os"
 
-	"example.com/trest/services/deployment-service/internal/deployment"
+	"example.com/trest/services/deployment-service/internal/deployment/command"
+	"example.com/trest/services/deployment-service/internal/deployment/query"
 	"example.com/trest/services/deployment-service/internal/eventstore"
 	"example.com/trest/services/deployment-service/internal/idempotency"
 	"example.com/trest/services/deployment-service/internal/outbox"
-
 	"example.com/trest/services/deployment-service/internal/platform/postgres"
+	deploymentgrpc "example.com/trest/services/deployment-service/internal/transport/grpc"
 	"github.com/joho/godotenv"
 )
 
@@ -34,17 +35,20 @@ func Run() error {
 	defer pool.Close()
 
 	idempotencyRepository := idempotency.NewRepository(pool)
-	repository := deployment.NewRepository(pool)
+	repository := command.NewRepository(pool)
+	readRepository := query.NewRepository(pool)
 	eventRepository := eventstore.NewRepository(pool)
 	outboxRepo := outbox.NewRepository(pool)
 
-	service := deployment.NewService(
+	service := command.NewService(
 		pool,
 		repository,
+		readRepository,
 		eventRepository,
 		idempotencyRepository,
 		outboxRepo,
 	)
 
-	return runServers(service)
+	handler := deploymentgrpc.NewServer(service, readRepository)
+	return runServers(handler)
 }

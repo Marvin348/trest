@@ -11,18 +11,25 @@ import (
 	deploymentv1 "example.com/trest/contracts/deployment/v1"
 	"example.com/trest/services/project-service/internal/apperror"
 	"example.com/trest/services/project-service/internal/application"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 type fakeApplicationRepository struct {
+	existsByID           func(context.Context, uuid.UUID) (bool, error)
 	findDeployConfigByID func(
 		ctx context.Context,
 		id uuid.UUID,
 	) (application.ApplicationDeployConfig, error)
 	calls int
+}
+
+func (f *fakeApplicationRepository) ExistsByID(ctx context.Context, id uuid.UUID) (bool, error) {
+	return f.existsByID(ctx, id)
 }
 
 func (f *fakeApplicationRepository) FindDeployConfigByID(
@@ -34,11 +41,20 @@ func (f *fakeApplicationRepository) FindDeployConfigByID(
 }
 
 type fakeDeploymentClient struct {
+	listDeployments  func(context.Context, *deploymentv1.ListDeploymentsRequest) (*deploymentv1.ListDeploymentsResponse, error)
 	createDeployment func(
 		ctx context.Context,
 		request *deploymentv1.CreateDeploymentRequest,
 	) (*deploymentv1.CreateDeploymentResponse, error)
 	calls int
+}
+
+func (f *fakeDeploymentClient) ListDeployments(
+	ctx context.Context,
+	request *deploymentv1.ListDeploymentsRequest,
+	_ ...grpc.CallOption,
+) (*deploymentv1.ListDeploymentsResponse, error) {
+	return f.listDeployments(ctx, request)
 }
 
 func (f *fakeDeploymentClient) CreateDeployment(
@@ -140,6 +156,7 @@ func TestServiceDeploy(t *testing.T) {
 
 		require.Nil(t, response)
 		requireAppError(t, err, apperror.NotFound, "application not found")
+		require.ErrorIs(t, err, application.ErrNotFound)
 		require.Equal(t, 1, repo.calls)
 		require.Zero(t, client.calls)
 	})
@@ -191,7 +208,7 @@ func TestServiceDeploy(t *testing.T) {
 			name:         "maps AlreadyExists to Conflict",
 			grpcCode:     codes.AlreadyExists,
 			appErrorCode: apperror.Conflict,
-			message:      "Deployment request already exists",
+			message:      "Request ID already used for a different deployment",
 		},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -218,11 +235,15 @@ func TestServiceDeploy(t *testing.T) {
 	}
 
 	for _, testCase := range []struct {
-		name     string
-		grpcCode codes.Code
+		name         string
+		grpcCode     codes.Code
+		appErrorCode apperror.Code
+		message      string
 	}{
-		{name: "wraps unavailable gRPC service", grpcCode: codes.Unavailable},
-		{name: "wraps gRPC timeout", grpcCode: codes.DeadlineExceeded},
+		{name: "maps unavailable gRPC service", grpcCode: codes.Unavailable, appErrorCode: apperror.Unavailable, message: "Service unavailable"},
+		{name: "maps gRPC timeout", grpcCode: codes.DeadlineExceeded, appErrorCode: apperror.DeadlineExceeded, message: "Request deadline exceeded"},
+		{name: "maps gRPC cancellation", grpcCode: codes.Canceled, appErrorCode: apperror.Canceled, message: "Request canceled"},
+		{name: "uses fallback for internal gRPC error", grpcCode: codes.Internal, appErrorCode: apperror.Internal, message: "Failed to create deployment"},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			grpcErr := status.Error(testCase.grpcCode, "gRPC failure")
@@ -240,13 +261,112 @@ func TestServiceDeploy(t *testing.T) {
 			response, err := service.Deploy(context.Background(), applicationID, requestID)
 
 			require.Nil(t, response)
-			require.ErrorContains(t, err, "create deployment via gRPC")
-			require.Equal(t, testCase.grpcCode, status.Code(err))
-
-			var appErr *apperror.AppError
-			require.False(t, errors.As(err, &appErr))
+			requireAppError(t, err, testCase.appErrorCode, testCase.message)
+			require.ErrorIs(t, err, grpcErr)
 			require.Equal(t, 1, repo.calls)
 			require.Equal(t, 1, client.calls)
+		})
+	}
+}
+
+func TestServiceListDeployments(t *testing.T) {
+	deploymentID := uuid.MustParse("22222222-2222-4111-8222-111111111111")
+	applicationID := uuid.MustParse("11111111-1111-4111-8111-111111111111")
+
+	createdAt := time.Date(2026, time.December, 9, 6, 0, 0, 0, time.UTC)
+	updatedAt := time.Date(2026, time.December, 9, 6, 5, 0, 0, time.UTC)
+
+	grpcResponse := &deploymentv1.ListDeploymentsResponse{
+		Deployments: []*deploymentv1.DeploymentDetails{
+			{
+				Id:              deploymentID.String(),
+				ApplicationId:   applicationID.String(),
+				Status:          "SUCCEEDED",
+				Image:           "nginx:latest",
+				Replicas:        2,
+				ContainerPort:   80,
+				CpuRequestM:     100,
+				CpuLimitM:       250,
+				MemoryRequestMi: 250,
+				MemoryLimitMi:   500,
+				CreatedAt:       timestamppb.New(createdAt),
+				UpdatedAt:       timestamppb.New(updatedAt),
+			},
+		},
+	}
+
+	expected := []DeploymentDetails{
+		{
+			ID:              deploymentID.String(),
+			ApplicationID:   applicationID.String(),
+			Status:          "SUCCEEDED",
+			Image:           "nginx:latest",
+			Replicas:        2,
+			ContainerPort:   80,
+			CPURequestM:     100,
+			CPULimitM:       250,
+			MemoryRequestMi: 250,
+			MemoryLimitMi:   500,
+			CreatedAt:       createdAt,
+			UpdatedAt:       updatedAt,
+		},
+	}
+
+	repo := &fakeApplicationRepository{
+		existsByID: func(
+			_ context.Context,
+			id uuid.UUID) (bool, error) {
+			assert.Equal(t, applicationID, id)
+			return true, nil
+		},
+	}
+
+	client := &fakeDeploymentClient{
+		listDeployments: func(ctx context.Context,
+			req *deploymentv1.ListDeploymentsRequest) (*deploymentv1.ListDeploymentsResponse, error) {
+			assert.Equal(t, applicationID.String(), req.GetApplicationId())
+
+			return grpcResponse, nil
+		},
+	}
+
+	service := NewService(repo, client)
+	result, err := service.ListDeployments(context.Background(), applicationID)
+
+	require.NoError(t, err)
+	require.Equal(t, expected, result)
+}
+
+func TestServiceListDeploymentsMapsErrors(t *testing.T) {
+	applicationID := uuid.New()
+	for _, tc := range []struct {
+		name    string
+		err     error
+		code    apperror.Code
+		message string
+	}{
+		{"invalid application ID", status.Error(codes.InvalidArgument, "upstream"), apperror.Validation, "Invalid application ID"},
+		{"canceled", status.Error(codes.Canceled, "upstream"), apperror.Canceled, "Request canceled"},
+		{"deadline exceeded", status.Error(codes.DeadlineExceeded, "upstream"), apperror.DeadlineExceeded, "Request deadline exceeded"},
+		{"internal", status.Error(codes.Internal, "upstream"), apperror.Internal, "Failed to list deployments"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := &fakeApplicationRepository{
+				existsByID: func(_ context.Context, id uuid.UUID) (bool, error) {
+					require.Equal(t, applicationID, id)
+					return true, nil
+				},
+			}
+			client := &fakeDeploymentClient{
+				listDeployments: func(_ context.Context, req *deploymentv1.ListDeploymentsRequest) (*deploymentv1.ListDeploymentsResponse, error) {
+					require.Equal(t, applicationID.String(), req.GetApplicationId())
+					return nil, tc.err
+				},
+			}
+			response, err := NewService(repo, client).ListDeployments(context.Background(), applicationID)
+			require.Nil(t, response)
+			requireAppError(t, err, tc.code, tc.message)
+			require.ErrorIs(t, err, tc.err)
 		})
 	}
 }

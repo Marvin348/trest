@@ -1,4 +1,4 @@
-package deployment
+package command
 
 import (
 	"context"
@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"uuid"
 
+	"example.com/trest/services/deployment-service/internal/deployment"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -20,7 +21,7 @@ func NewRepository(db *pgxpool.Pool) *Repository {
 
 func (r *Repository) CreateWithTx(ctx context.Context, tx pgx.Tx,
 	data CreateDeploymentParams,
-	deploymentID uuid.UUID) (Deployment, error) {
+	deploymentID uuid.UUID) (deployment.Deployment, error) {
 
 	const query = `
 		INSERT INTO deployments (id, request_id, project_id, application_id, image, 
@@ -34,7 +35,7 @@ func (r *Repository) CreateWithTx(ctx context.Context, tx pgx.Tx,
 				  status, created_at, updated_at
 		`
 
-	var deployment Deployment
+	var result deployment.Deployment
 
 	err := tx.QueryRow(ctx, query,
 		deploymentID,
@@ -49,35 +50,35 @@ func (r *Repository) CreateWithTx(ctx context.Context, tx pgx.Tx,
 		data.MemoryRequestMi,
 		data.MemoryLimitMi,
 	).Scan(
-		&deployment.ID,
-		&deployment.RequestID,
-		&deployment.ProjectID,
-		&deployment.ApplicationID,
-		&deployment.Image,
-		&deployment.Replicas,
-		&deployment.ContainerPort,
-		&deployment.CPURequestM,
-		&deployment.CPULimitM,
-		&deployment.MemoryRequestMi,
-		&deployment.MemoryLimitMi,
-		&deployment.Status,
-		&deployment.CreatedAt,
-		&deployment.UpdatedAt,
+		&result.ID,
+		&result.RequestID,
+		&result.ProjectID,
+		&result.ApplicationID,
+		&result.Image,
+		&result.Replicas,
+		&result.ContainerPort,
+		&result.CPURequestM,
+		&result.CPULimitM,
+		&result.MemoryRequestMi,
+		&result.MemoryLimitMi,
+		&result.Status,
+		&result.CreatedAt,
+		&result.UpdatedAt,
 	)
 
 	if errors.Is(err, pgx.ErrNoRows) {
-		return Deployment{}, ErrAlreadyExists
+		return deployment.Deployment{}, deployment.ErrAlreadyExists
 	}
 
 	if err != nil {
-		return Deployment{}, fmt.Errorf("insert deployment: %w", err)
+		return deployment.Deployment{}, fmt.Errorf("insert deployment: %w", err)
 	}
 
-	return deployment, nil
+	return result, nil
 }
 
 func (r *Repository) GetByRequestID(ctx context.Context,
-	requestID uuid.UUID) (Deployment, error) {
+	requestID uuid.UUID) (deployment.Deployment, error) {
 
 	const query = `
 		SELECT id, request_id, project_id, application_id, image, replicas, container_port,
@@ -87,77 +88,35 @@ func (r *Repository) GetByRequestID(ctx context.Context,
 		WHERE request_id = $1
 	`
 
-	var deployment Deployment
+	var result deployment.Deployment
 
 	err := r.db.QueryRow(ctx, query, requestID).Scan(
-		&deployment.ID,
-		&deployment.RequestID,
-		&deployment.ProjectID,
-		&deployment.ApplicationID,
-		&deployment.Image,
-		&deployment.Replicas,
-		&deployment.ContainerPort,
-		&deployment.CPURequestM,
-		&deployment.CPULimitM,
-		&deployment.MemoryRequestMi,
-		&deployment.MemoryLimitMi,
-		&deployment.Environment,
-		&deployment.Status,
-		&deployment.CreatedAt,
-		&deployment.UpdatedAt,
+		&result.ID,
+		&result.RequestID,
+		&result.ProjectID,
+		&result.ApplicationID,
+		&result.Image,
+		&result.Replicas,
+		&result.ContainerPort,
+		&result.CPURequestM,
+		&result.CPULimitM,
+		&result.MemoryRequestMi,
+		&result.MemoryLimitMi,
+		&result.Environment,
+		&result.Status,
+		&result.CreatedAt,
+		&result.UpdatedAt,
 	)
 
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return Deployment{}, ErrNotFound
+			return deployment.Deployment{}, deployment.ErrNotFound
 		}
 
-		return Deployment{}, fmt.Errorf("failed to get deployment by request id: %w", err)
+		return deployment.Deployment{}, fmt.Errorf("failed to get deployment by request id: %w", err)
 	}
 
-	return deployment, nil
-}
-
-func (r *Repository) GetByID(ctx context.Context,
-	deploymentID uuid.UUID) (Deployment, error) {
-
-	const query = `
-		SELECT id, request_id, project_id, application_id, image, replicas, container_port,
-				  cpu_request_m, cpu_limit_m, memory_request_mi, memory_limit_mi,
-				  environment, status, created_at, updated_at
-		FROM deployments
-		WHERE id = $1
-	`
-
-	var deployment Deployment
-
-	err := r.db.QueryRow(ctx, query, deploymentID).Scan(
-		&deployment.ID,
-		&deployment.RequestID,
-		&deployment.ProjectID,
-		&deployment.ApplicationID,
-		&deployment.Image,
-		&deployment.Replicas,
-		&deployment.ContainerPort,
-		&deployment.CPURequestM,
-		&deployment.CPULimitM,
-		&deployment.MemoryRequestMi,
-		&deployment.MemoryLimitMi,
-		&deployment.Environment,
-		&deployment.Status,
-		&deployment.CreatedAt,
-		&deployment.UpdatedAt,
-	)
-
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return Deployment{}, ErrNotFound
-		}
-
-		return Deployment{}, fmt.Errorf("failed to get deployment by id: %w", err)
-	}
-
-	return deployment, nil
+	return result, nil
 }
 
 func (r *Repository) UpdateStatus(ctx context.Context,
@@ -174,7 +133,7 @@ func (r *Repository) UpdateStatus(ctx context.Context,
 	}
 
 	if tag.RowsAffected() == 0 {
-		return ErrNotFound
+		return deployment.ErrNotFound
 	}
 
 	return nil

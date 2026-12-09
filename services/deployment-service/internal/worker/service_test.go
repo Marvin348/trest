@@ -8,16 +8,17 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"uuid"
 
 	"example.com/trest/services/deployment-service/internal/deployment"
+	"example.com/trest/services/deployment-service/internal/deployment/command"
+	"example.com/trest/services/deployment-service/internal/deployment/query"
 	"example.com/trest/services/deployment-service/internal/eventstore"
 	"example.com/trest/services/deployment-service/internal/kubernetes"
 	"example.com/trest/services/deployment-service/internal/testutil"
 	"github.com/Marvin348/trest/packages/secretcrypto"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
-
-	"uuid"
 )
 
 var workerTestDB *pgxpool.Pool
@@ -151,11 +152,11 @@ func requireWorkerTestDB(t *testing.T) *pgxpool.Pool {
 func newWorkerTestService(
 	db *pgxpool.Pool,
 	executor DeploymentExecutor,
-) (*Service, *deployment.Repository, *eventstore.Repository) {
-	deploymentRepo := deployment.NewRepository(db)
+) (*Service, *query.Repository, *eventstore.Repository) {
+	deploymentRepo := query.NewRepository(db)
 	eventRepo := eventstore.NewRepository(db)
 
-	return NewService(eventRepo, deploymentRepo, db, executor), deploymentRepo, eventRepo
+	return NewService(eventRepo, command.NewRepository(db), deploymentRepo, db, executor), deploymentRepo, eventRepo
 }
 
 func seedWorkerDeployment(

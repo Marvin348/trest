@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"testing"
 	"time"
+	"uuid"
 
 	"example.com/trest/services/deployment-service/internal/deployment"
+	"example.com/trest/services/deployment-service/internal/deployment/query"
 	"example.com/trest/services/deployment-service/internal/eventstore"
 	"example.com/trest/services/deployment-service/internal/kubernetes"
 	"example.com/trest/services/deployment-service/internal/testutil"
@@ -17,7 +19,6 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/util/validation/field"
-	"uuid"
 )
 
 func TestProcess(t *testing.T) {
@@ -27,7 +28,7 @@ func TestProcess(t *testing.T) {
 		ctx := context.Background()
 
 		state := seedWorkerDeployment(t, db, deployment.StatusQueued)
-		deploymentRepo := deployment.NewRepository(db)
+		deploymentRepo := query.NewRepository(db)
 
 		queuedDeployment, err := deploymentRepo.GetByID(ctx, state.ID)
 		require.NoError(t, err)
@@ -517,7 +518,7 @@ func workerProcessMessage(t *testing.T, db *pgxpool.Pool,
 	id uuid.UUID) deployment.DeploymentRequestedMessage {
 	t.Helper()
 
-	saved, err := deployment.NewRepository(db).GetByID(context.Background(), id)
+	saved, err := query.NewRepository(db).GetByID(context.Background(), id)
 	require.NoError(t, err)
 
 	return deployment.DeploymentRequestedMessage{
@@ -541,7 +542,7 @@ func requireProcessState(t *testing.T, service *Service,
 	t.Helper()
 	ctx := context.Background()
 
-	saved, err := service.deploymentRepo.GetByID(ctx, id)
+	saved, err := service.queryRepo.GetByID(ctx, id)
 	require.NoError(t, err)
 	require.Equal(t, status, saved.Status)
 	events, err := service.eventRepo.GetByDeploymentID(ctx, id)

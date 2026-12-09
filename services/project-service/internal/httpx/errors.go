@@ -18,6 +18,9 @@ type ErrorDetail struct {
 	Message string `json:"message"`
 }
 
+// Non-standard status used for canceled requests (Client Closed Request).
+const statusClientClosedRequest = 499
+
 func WriteError(w http.ResponseWriter, err error) {
 	var appErr *apperror.AppError
 
@@ -44,6 +47,16 @@ func WriteError(w http.ResponseWriter, err error) {
 		status = http.StatusForbidden
 	case apperror.Validation:
 		status = http.StatusBadRequest
+	case apperror.Canceled:
+		status = statusClientClosedRequest
+	case apperror.DeadlineExceeded:
+		status = http.StatusGatewayTimeout
+	case apperror.Unavailable:
+		status = http.StatusServiceUnavailable
+	}
+
+	if status == http.StatusInternalServerError {
+		slog.Error("Internal request error", "error", err)
 	}
 
 	writeJSONError(w, status, string(appErr.Code), appErr.Message)

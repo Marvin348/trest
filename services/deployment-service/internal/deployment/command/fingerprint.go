@@ -1,4 +1,4 @@
-package deployment
+package command
 
 import (
 	"crypto/sha256"

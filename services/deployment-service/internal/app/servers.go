@@ -12,12 +12,12 @@ import (
 	"syscall"
 	"time"
 
-	"example.com/trest/services/deployment-service/internal/deployment"
+	deploymentv1 "example.com/trest/contracts/deployment/v1"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
-func runServers(service *deployment.Service) error {
-	grpcServer, listener, err := newGRPCServer(":50051", service)
+func runServers(handler deploymentv1.DeploymentServiceServer) error {
+	grpcServer, listener, err := newGRPCServer(":50051", handler)
 	if err != nil {
 		return fmt.Errorf("initialize gRPC server: %w", err)
 	}

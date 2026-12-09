@@ -7,12 +7,11 @@ import (
 	"time"
 	"uuid"
 
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
-
 	deploymentv1 "example.com/trest/contracts/deployment/v1"
 	"example.com/trest/services/project-service/internal/apperror"
 	"example.com/trest/services/project-service/internal/application"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 type Service struct {
@@ -25,6 +24,11 @@ type applicationRepository interface {
 		ctx context.Context,
 		id uuid.UUID,
 	) (application.ApplicationDeployConfig, error)
+
+	ExistsByID(
+		ctx context.Context,
+		id uuid.UUID,
+	) (bool, error)
 }
 
 func NewService(applicationRepo applicationRepository,
@@ -44,6 +48,7 @@ func (s *Service) Deploy(ctx context.Context,
 			&apperror.AppError{
 				Code:    apperror.NotFound,
 				Message: "application not found",
+				Cause:   err,
 			}
 	}
 	if err != nil {
@@ -71,26 +76,59 @@ func (s *Service) Deploy(ctx context.Context,
 	if err != nil {
 		switch status.Code(err) {
 		case codes.InvalidArgument:
-			return nil,
-				&apperror.AppError{
-					Code:    apperror.Validation,
-					Message: "Invalid deployment configuration",
-					Cause:   err,
-				}
-
+			return nil, &apperror.AppError{
+				Code:    apperror.Validation,
+				Message: "Invalid deployment configuration",
+				Cause:   err,
+			}
 		case codes.AlreadyExists:
-			return nil,
-				&apperror.AppError{
-					Code:    apperror.Conflict,
-					Message: "Deployment request already exists",
-					Cause:   err,
-				}
-
-		default:
-			return nil,
-				fmt.Errorf("create deployment via gRPC: %w", err)
+			return nil, &apperror.AppError{
+				Code:    apperror.Conflict,
+				Message: "Request ID already used for a different deployment",
+				Cause:   err,
+			}
 		}
+
+		return nil, apperror.FromError(err, "Failed to create deployment")
 	}
 
 	return response, nil
+}
+
+func (s *Service) ListDeployments(ctx context.Context,
+	applicationID uuid.UUID) ([]DeploymentDetails, error) {
+	exists, err := s.applicationRepo.ExistsByID(ctx, applicationID)
+	if err != nil {
+		return nil, fmt.Errorf("check application existence (%s): %w",
+			applicationID, err)
+	}
+
+	if !exists {
+		return nil,
+			&apperror.AppError{
+				Code:    apperror.NotFound,
+				Message: "application not found",
+			}
+	}
+
+	rpcCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+
+	response, err := s.client.ListDeployments(
+		rpcCtx, &deploymentv1.ListDeploymentsRequest{
+			ApplicationId: applicationID.String(),
+		})
+	if err != nil {
+		if status.Code(err) == codes.InvalidArgument {
+			return nil, &apperror.AppError{
+				Code:    apperror.Validation,
+				Message: "Invalid application ID",
+				Cause:   err,
+			}
+		}
+
+		return nil, apperror.FromError(err, "Failed to list deployments")
+	}
+
+	return mapDeploymentsToDTO(response.GetDeployments()), nil
 }

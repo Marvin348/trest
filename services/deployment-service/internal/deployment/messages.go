@@ -22,21 +22,3 @@ type DeploymentRequestedMessage struct {
 
 	Environment map[string]secretcrypto.EncryptedValue `json:"environment"`
 }
-
-func newDeploymentRequestedMessage(params CreateDeploymentParams,
-	deploymentID uuid.UUID,
-) DeploymentRequestedMessage {
-	return DeploymentRequestedMessage{
-		DeploymentID:    deploymentID,
-		ProjectID:       params.ProjectID,
-		ApplicationID:   params.ApplicationID,
-		Image:           params.Image,
-		Replicas:        params.Replicas,
-		ContainerPort:   params.ContainerPort,
-		CPURequestM:     params.CPURequestM,
-		CPULimitM:       params.CPULimitM,
-		MemoryRequestMi: params.MemoryRequestMi,
-		MemoryLimitMi:   params.MemoryLimitMi,
-		Environment:     params.Environment,
-	}
-}

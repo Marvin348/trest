@@ -1,4 +1,4 @@
-package deployment_test
+package command_test
 
 import (
 	"context"

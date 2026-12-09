@@ -11,7 +11,8 @@ import (
 	"syscall"
 	"time"
 
-	"example.com/trest/services/deployment-service/internal/deployment"
+	"example.com/trest/services/deployment-service/internal/deployment/command"
+	"example.com/trest/services/deployment-service/internal/deployment/query"
 	"example.com/trest/services/deployment-service/internal/eventstore"
 	"example.com/trest/services/deployment-service/internal/kubernetes"
 	"example.com/trest/services/deployment-service/internal/messaging"
@@ -93,11 +94,13 @@ func run(ctx context.Context) error {
 	defer retryPublisher.Close()
 
 	eventRepo := eventstore.NewRepository(pool)
-	deploymentRepo := deployment.NewRepository(pool)
+	deploymentRepo := command.NewRepository(pool)
+	queryRepo := query.NewRepository(pool)
 
 	service := worker.NewService(
 		eventRepo,
 		deploymentRepo,
+		queryRepo,
 		pool,
 		executor,
 	)

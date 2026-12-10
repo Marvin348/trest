@@ -100,6 +100,31 @@ services:
 
     restart: unless-stopped
 
+  auth-service:
+    container_name: trest-auth-service
+    image: trest/auth-service
+
+    build:
+      context: ./services/auth-service
+      dockerfile: Dockerfile
+
+    ports:
+      - "8085:8085"
+
+    env_file:
+    - ./services/auth-service/.env
+
+    environment:
+      DATABASE_URL: postgres://auth_user:${AUTH_DB_PASSWORD}@postgres:5432/auth_db
+      REDIS_ADDR: redis:6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+
+    restart: unless-stopped
+
+    depends_on:
+      - postgres
+      - redis
+
   mcp-server:
     build: ./services/mcp-server
     env_file:
@@ -130,6 +155,27 @@ services:
       interval: 5s
       timeout: 3s
       retries: 5
+
+  redis:
+    container_name: trest-redis
+    image: redis:8.12.2-alpine
+
+    environment:
+      REDIS_ADDR: ${REDIS_ADDR:?REDIS_ADDR is required}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+
+    command: >
+      sh -c 'exec redis-server
+      --requirepass "$$REDIS_PASSWORD"
+      --appendonly yes'
+
+    ports:
+      - "127.0.0.1:6381:6379"
+
+    volumes:
+      - redis_data:/data
+
+    restart: unless-stopped
 
   rabbitmq:
     container_name: trest-rabbitmq
@@ -190,6 +236,7 @@ volumes:
   rabbitmq_data:
   prometheus_data:
   grafana_data:
+  redis_data:
 
 networks:
   kind:

@@ -1,0 +1,76 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+
+	"github.com/Marvin348/internal/app"
+	"github.com/Marvin348/internal/platform/postgres"
+	"github.com/Marvin348/internal/platform/redis"
+	"github.com/joho/godotenv"
+)
+
+func main() {
+	if err := run(); err != nil {
+		slog.Error("Application failed", "error", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	if err := godotenv.Load(); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("load .env: %w", err)
+	}
+
+	databaseURL := os.Getenv("DATABASE_URL")
+	if databaseURL == "" {
+		return fmt.Errorf("DATABASE_URL is missing")
+	}
+
+	pool, err := postgres.NewPool(context.Background(), databaseURL)
+	if err != nil {
+		return fmt.Errorf("connect database: %w", err)
+	}
+	defer pool.Close()
+
+	slog.Info("Successfully connected to auth database")
+
+	redisAddr := os.Getenv("REDIS_ADDR")
+	redisPassword := os.Getenv("REDIS_PASSWORD")
+
+	if redisAddr == "" || redisPassword == "" {
+		return fmt.Errorf("redis configuration is missing")
+	}
+
+	redisClient, err := redis.NewClient(
+		context.Background(),
+		redisAddr,
+		redisPassword,
+	)
+	if err != nil {
+		return fmt.Errorf("connect redis: %w", err)
+	}
+	defer redisClient.Close()
+
+	slog.Info("Successfully connected to redis")
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte("OK"))
+	})
+
+	app.RegisterRoutes(pool, redisClient)
+
+	server := &http.Server{
+		Addr:    ":8085",
+		Handler: mux,
+	}
+
+	slog.Info("Starting auth-server", "addr", server.Addr)
+	return server.ListenAndServe()
+}

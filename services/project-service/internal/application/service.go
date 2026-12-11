@@ -5,9 +5,9 @@ import (
 	"errors"
 	"fmt"
 
-	"example.com/trest/services/project-service/internal/apperror"
 	"example.com/trest/services/project-service/internal/plan"
 	"example.com/trest/services/project-service/internal/project"
+	"github.com/Marvin348/trest/packages/platform/apperror"
 )
 
 type Service struct {

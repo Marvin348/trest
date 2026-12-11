@@ -8,8 +8,9 @@ import (
 	"uuid"
 
 	deploymentv1 "example.com/trest/contracts/deployment/v1"
-	"example.com/trest/services/project-service/internal/apperror"
 	"example.com/trest/services/project-service/internal/application"
+	"example.com/trest/services/project-service/internal/platform/deploymentgrpc"
+	"github.com/Marvin348/trest/packages/platform/apperror"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -89,7 +90,7 @@ func (s *Service) Deploy(ctx context.Context,
 			}
 		}
 
-		return nil, apperror.FromError(err, "Failed to create deployment")
+		return nil, deploymentgrpc.FromError(err, "Failed to create deployment")
 	}
 
 	return response, nil
@@ -127,7 +128,7 @@ func (s *Service) ListDeployments(ctx context.Context,
 			}
 		}
 
-		return nil, apperror.FromError(err, "Failed to list deployments")
+		return nil, deploymentgrpc.FromError(err, "Failed to list deployments")
 	}
 
 	return mapDeploymentsToDTO(response.GetDeployments()), nil

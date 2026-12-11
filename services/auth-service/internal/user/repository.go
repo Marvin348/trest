@@ -1,0 +1,64 @@
+package user
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+type Repository struct {
+	db *pgxpool.Pool
+}
+
+func NewRepository(db *pgxpool.Pool) *Repository {
+	return &Repository{db: db}
+}
+
+func (r *Repository) CreateWithPassword(ctx context.Context,
+	email, passwordHash string) (*User, error) {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("begin transaction: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	const insertUser = `
+		INSERT INTO users (email)
+		VALUES ($1)
+		RETURNING id, email, created_at
+	`
+
+	var created User
+	err = tx.QueryRow(ctx, insertUser, email).Scan(
+		&created.ID,
+		&created.Email,
+		&created.CreatedAt,
+	)
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) &&
+			pgErr.Code == "23505" && pgErr.ConstraintName == "users_email_key" {
+			return nil, ErrDuplicateEmail
+		}
+
+		return nil, fmt.Errorf("insert user: %w", err)
+	}
+
+	const insertCredentials = `
+		INSERT INTO user_credentials (user_id, password_hash)
+		VALUES ($1, $2)
+	`
+
+	if _, err := tx.Exec(ctx, insertCredentials, created.ID, passwordHash); err != nil {
+		return nil, fmt.Errorf("insert user credentials: %w", err)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("commit transaction: %w", err)
+	}
+
+	return &created, nil
+}

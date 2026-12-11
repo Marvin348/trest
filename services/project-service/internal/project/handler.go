@@ -5,8 +5,8 @@ import (
 	"log/slog"
 	"net/http"
 
-	"example.com/trest/services/project-service/internal/apperror"
-	"example.com/trest/services/project-service/internal/httpx"
+	"github.com/Marvin348/trest/packages/platform/apperror"
+	"github.com/Marvin348/trest/packages/platform/httpx"
 	"github.com/go-playground/validator/v10"
 )
 

@@ -2,6 +2,7 @@ FROM golang:1.27.2-alpine AS builder
 
 WORKDIR /app
 
+COPY packages/platform ./packages/platform
 COPY packages/secretcrypto ./packages/secretcrypto
 COPY contracts ./contracts
 COPY services/project-service ./services/project-service

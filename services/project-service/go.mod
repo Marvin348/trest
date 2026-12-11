@@ -4,6 +4,7 @@ go 1.27.2
 
 require (
 	example.com/trest/contracts v0.0.0
+	github.com/Marvin348/trest/packages/platform v0.0.0
 	github.com/Marvin348/trest/packages/secretcrypto v0.0.0
 	github.com/go-playground/validator/v10 v10.30.5
 	github.com/golang-migrate/migrate/v4 v4.20.1
@@ -87,3 +88,5 @@ require (
 replace github.com/Marvin348/trest/packages/secretcrypto => ../../packages/secretcrypto
 
 replace example.com/trest/contracts => ../../contracts
+
+replace github.com/Marvin348/trest/packages/platform => ../../packages/platform

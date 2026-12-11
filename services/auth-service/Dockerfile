@@ -2,10 +2,14 @@ FROM golang:1.27.2-alpine AS builder
 
 WORKDIR /app
 
-COPY go.mod go.sum ./
+COPY packages/platform ./packages/platform
+COPY services/auth-service/go.mod services/auth-service/go.sum ./services/auth-service/
+
+WORKDIR /app/services/auth-service
+
 RUN go mod download
 
-COPY . . 
+COPY services/auth-service ./
 
 RUN CGO_ENABLED=0 go build -o /app/bin/auth-service ./cmd/server
 

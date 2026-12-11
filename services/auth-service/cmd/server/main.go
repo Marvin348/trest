@@ -64,7 +64,7 @@ func run() error {
 		w.Write([]byte("OK"))
 	})
 
-	app.RegisterRoutes(pool, redisClient)
+	app.RegisterRoutes(mux, pool)
 
 	server := &http.Server{
 		Addr:    ":8085",

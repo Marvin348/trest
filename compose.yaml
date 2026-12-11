@@ -105,8 +105,8 @@ services:
     image: trest/auth-service
 
     build:
-      context: ./services/auth-service
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: services/auth-service/Dockerfile
 
     ports:
       - "8085:8085"

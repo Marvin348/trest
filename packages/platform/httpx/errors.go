@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 
-	"example.com/trest/services/project-service/internal/apperror"
+	"github.com/Marvin348/trest/packages/platform/apperror"
 )
 
 type ErrorResponse struct {

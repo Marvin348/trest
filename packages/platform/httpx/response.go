@@ -6,7 +6,6 @@ import (
 	"net/http"
 )
 
-
 func WriteJSON(w http.ResponseWriter, status int, data any) error {
 	body, err := json.Marshal(data)
 

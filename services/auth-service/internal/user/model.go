@@ -23,3 +23,18 @@ type UserIdentity struct {
 	ProviderUserID string
 	CreatedAt      time.Time
 }
+
+type LoginCredentials struct {
+	UserID       uuid.UUID
+	PasswordHash string
+}
+
+type LoginResult struct {
+	UserID    uuid.UUID
+	SessionID string
+	ExpiresAt time.Time
+}
+
+type LoginResponse struct {
+	UserID uuid.UUID `json:"user_id"`
+}

@@ -45,6 +45,8 @@ func WriteError(w http.ResponseWriter, err error) {
 		status = http.StatusConflict
 	case apperror.Forbidden:
 		status = http.StatusForbidden
+	case apperror.Unauthorized:
+		status = http.StatusUnauthorized
 	case apperror.Validation:
 		status = http.StatusBadRequest
 	case apperror.Canceled:

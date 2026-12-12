@@ -280,6 +280,7 @@ func registerUserWithPassword(
 
 func newTestRouter() *http.ServeMux {
 	mux := http.NewServeMux()
-	app.RegisterRoutes(mux, testDB)
+	// Registration does not create sessions, so these tests need no Redis.
+	app.RegisterRoutes(mux, testDB, nil, false)
 	return mux
 }

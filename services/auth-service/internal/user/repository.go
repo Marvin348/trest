@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -61,4 +62,29 @@ func (r *Repository) CreateWithPassword(ctx context.Context,
 	}
 
 	return &created, nil
+}
+
+func (r *Repository) FindByEmail(ctx context.Context,
+	email string) (*LoginCredentials, error) {
+	const query = `
+		SELECT u.id, c.password_hash
+		FROM users u
+		JOIN user_credentials c ON c.user_id = u.id
+		WHERE u.email = $1
+	`
+
+	var loginCredentials LoginCredentials
+	
+	err := r.db.QueryRow(ctx, query, email).Scan(
+		&loginCredentials.UserID,
+		&loginCredentials.PasswordHash,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("find user with password by email: %w", err)
+	}
+
+	return &loginCredentials, nil
 }

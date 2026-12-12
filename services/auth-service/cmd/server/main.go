@@ -58,13 +58,15 @@ func run() error {
 
 	slog.Info("Successfully connected to redis")
 
+	secureCookies := os.Getenv("APP_ENV") != "development"
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		w.Write([]byte("OK"))
 	})
 
-	app.RegisterRoutes(mux, pool)
+	app.RegisterRoutes(mux, pool, redisClient, secureCookies)
 
 	server := &http.Server{
 		Addr:    ":8085",

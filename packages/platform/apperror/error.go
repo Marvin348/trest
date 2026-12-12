@@ -7,6 +7,7 @@ type Code string
 const (
 	NotFound         Code = "NOT_FOUND"
 	Conflict         Code = "CONFLICT"
+	Unauthorized     Code = "Unauthorized"
 	Forbidden        Code = "FORBIDDEN"
 	Validation       Code = "VALIDATION_ERROR"
 	Canceled         Code = "CANCELED"

@@ -2,7 +2,10 @@ package app
 
 import (
 	"net/http"
+	"os"
 
+	"github.com/Marvin348/internal/oauthflow"
+	"github.com/Marvin348/internal/provider"
 	"github.com/Marvin348/internal/session"
 	"github.com/Marvin348/internal/user"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -14,21 +17,33 @@ func RegisterRoutes(mux *http.ServeMux, pool *pgxpool.Pool,
 	sessionRepo := session.NewRepository(redisClient)
 	sessionService := session.NewService(sessionRepo)
 
-	registerUserRoutes(mux, pool, sessionService, secureCookies)
+	registerUserRoutes(mux, pool, redisClient, sessionService, secureCookies)
 	registerSessionRoutes(mux, sessionService, secureCookies)
 }
 
 func registerUserRoutes(mux *http.ServeMux, pool *pgxpool.Pool,
-	sessionService *session.Service, secureCookies bool) {
+	redisClient *redis.Client, sessionService *session.Service, secureCookies bool) {
+	oauthRepo := oauthflow.NewRepository(redisClient)
+	oauthService := oauthflow.NewService(oauthRepo)
+	githubProvider := newGitHubProvider()
+
 	repo := user.NewRepository(pool)
-	service := user.NewService(repo, sessionService)
-	handler := user.NewHandler(service, secureCookies)
+	service := user.NewService(repo, sessionService, oauthService, githubProvider)
+	handler := user.NewHandler(service, secureCookies, oauthService, githubProvider)
 
 	user.RegisterRoutes(mux, handler)
 }
 
-func registerSessionRoutes(mux *http.ServeMux, service *session.Service, 
+func registerSessionRoutes(mux *http.ServeMux, service *session.Service,
 	secureCookies bool) {
 	handler := session.NewHandler(service, secureCookies)
 	session.RegisterRoutes(mux, handler)
+}
+
+func newGitHubProvider() *provider.GitHubProvider {
+	return provider.NewGitHubProvider(
+		os.Getenv("GITHUB_CLIENT_ID"),
+		os.Getenv("GITHUB_CLIENT_SECRET"),
+		os.Getenv("GITHUB_REDIRECT_URI"),
+	)
 }

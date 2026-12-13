@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/Marvin348/internal/oauthflow"
+	"github.com/Marvin348/internal/provider"
 	"github.com/Marvin348/internal/transport"
 	"github.com/Marvin348/trest/packages/platform/apperror"
 	"github.com/Marvin348/trest/packages/platform/httpx"
@@ -13,15 +15,21 @@ import (
 )
 
 type Handler struct {
-	service       *Service
-	validate      *validator.Validate
-	secureCookies bool
+	service        *Service
+	validate       *validator.Validate
+	secureCookies  bool
+	oauthService   *oauthflow.Service
+	githubProvider *provider.GitHubProvider
 }
 
-func NewHandler(service *Service, secureCookies bool) *Handler {
+func NewHandler(service *Service, secureCookies bool,
+	oauthService *oauthflow.Service,
+	githubProvider *provider.GitHubProvider) *Handler {
 	return &Handler{
-		service:       service,
-		secureCookies: secureCookies,
+		service:        service,
+		secureCookies:  secureCookies,
+		oauthService:   oauthService,
+		githubProvider: githubProvider,
 		validate: validator.New(
 			validator.WithRequiredStructEnabled(),
 		),
@@ -107,6 +115,84 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
+
+	transport.SetSessionCookie(
+		w,
+		result.SessionID,
+		result.ExpiresAt,
+		h.secureCookies,
+	)
+
+	response := LoginResponse{
+		UserID: result.UserID,
+	}
+
+	if err := httpx.WriteJSON(w, http.StatusOK, response); err != nil {
+		slog.Error("send login response", "error", err)
+	}
+}
+
+func (h *Handler) StartGitHubLogin(w http.ResponseWriter, r *http.Request) {
+	flow, err := h.oauthService.Create(r.Context())
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+
+	http.SetCookie(w, &http.Cookie{
+		Name:     "trest_oauth_binding",
+		Value:    flow.BrowserBinding,
+		Path:     "/auth/github/callback",
+		MaxAge:   600,
+		HttpOnly: true,
+		Secure:   h.secureCookies,
+		SameSite: http.SameSiteLaxMode,
+	})
+
+	authorizationURL := h.githubProvider.AuthorizationURL(
+		flow.State,
+		flow.CodeVerifier,
+	)
+
+	http.Redirect(w, r, authorizationURL, http.StatusFound)
+}
+
+func (h *Handler) GitHubCallback(w http.ResponseWriter, r *http.Request) {
+	code := r.URL.Query().Get("code")
+	state := r.URL.Query().Get("state")
+
+	if code == "" || state == "" {
+		httpx.WriteError(w, &apperror.AppError{
+			Code:    apperror.Validation,
+			Message: "Invalid OAuth callback",
+		})
+		return
+	}
+
+	cookie, err := r.Cookie("trest_oauth_binding")
+	if err != nil || cookie.Value == "" {
+		httpx.WriteError(w, &apperror.AppError{
+			Code:    apperror.Validation,
+			Message: "Invalid OAuth browser binding",
+		})
+		return
+	}
+
+	result, err := h.service.LoginWithGitHub(r.Context(), code, state, cookie.Value)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+
+	http.SetCookie(w, &http.Cookie{
+		Name:     "trest_oauth_binding",
+		Value:    "",
+		Path:     "/auth/github/callback",
+		MaxAge:   -1,
+		HttpOnly: true,
+		Secure:   h.secureCookies,
+		SameSite: http.SameSiteLaxMode,
+	})
 
 	transport.SetSessionCookie(
 		w,

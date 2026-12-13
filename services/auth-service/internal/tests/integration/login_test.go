@@ -256,36 +256,48 @@ func TestLoginWithPasswordFailsWhenSessionCannotBeSaved(t *testing.T) {
 
 func newLoginTestRouter(t *testing.T, secureCookies bool) (*http.ServeMux, *goredis.Client) {
 	t.Helper()
+
+	t.Setenv("GITHUB_CLIENT_ID", "test-client")
+	t.Setenv("GITHUB_CLIENT_SECRET", "test-secret")
+	t.Setenv("GITHUB_REDIRECT_URI", "http://localhost/auth/github/callback")
+
 	testutil.ResetDB(t, testDB)
 	redisClient := testutil.StartRedis(t)
 	mux := http.NewServeMux()
+
 	app.RegisterRoutes(mux, testDB, redisClient, secureCookies)
 	return mux, redisClient
 }
 
 func createLoginTestUser(t *testing.T, mux http.Handler) user.RegisterResponse {
 	t.Helper()
+
 	rec := registerUserWithPassword(t, mux, map[string]any{
 		"email":    loginTestEmail,
 		"password": loginTestPassword,
 	})
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 	var response user.RegisterResponse
+
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &response))
 	return response
 }
 
 func loginWithPassword(t *testing.T, mux http.Handler, body map[string]any) *httptest.ResponseRecorder {
 	t.Helper()
+
 	data, err := json.Marshal(body)
 	require.NoError(t, err)
+
 	return loginWithRawBody(t, mux, string(data))
 }
 
 func loginWithRawBody(t *testing.T, mux http.Handler, body string) *httptest.ResponseRecorder {
 	t.Helper()
+
 	req := httptest.NewRequest(http.MethodPost, "/auth/login", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
+
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
 	return rec
@@ -293,6 +305,7 @@ func loginWithRawBody(t *testing.T, mux http.Handler, body string) *httptest.Res
 
 func loginSessionCookie(t *testing.T, rec *httptest.ResponseRecorder) *http.Cookie {
 	t.Helper()
+
 	cookies := rec.Result().Cookies()
 	require.Len(t, cookies, 1)
 	cookie := cookies[0]
@@ -303,8 +316,10 @@ func loginSessionCookie(t *testing.T, rec *httptest.ResponseRecorder) *http.Cook
 
 func assertLoginError(t *testing.T, rec *httptest.ResponseRecorder, status int, code apperror.Code, message string) {
 	t.Helper()
+
 	require.Equal(t, status, rec.Code, rec.Body.String())
 	var response httpx.ErrorResponse
+
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &response))
 	require.Equal(t, string(code), response.Error.Code)
 	require.Equal(t, message, response.Error.Message)
@@ -313,6 +328,7 @@ func assertLoginError(t *testing.T, rec *httptest.ResponseRecorder, status int, 
 
 func assertLoginSessionCount(t *testing.T, client *goredis.Client, want int64) {
 	t.Helper()
+
 	count, err := client.DBSize(context.Background()).Result()
 	require.NoError(t, err)
 	require.Equal(t, want, count)

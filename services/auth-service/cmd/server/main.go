@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"log"
 	"log/slog"
 	"net/http"
 	"os"
@@ -11,6 +13,7 @@ import (
 	"github.com/Marvin348/internal/app"
 	"github.com/Marvin348/internal/platform/postgres"
 	"github.com/Marvin348/internal/platform/redis"
+	"github.com/Marvin348/internal/transport"
 	"github.com/joho/godotenv"
 )
 
@@ -60,17 +63,25 @@ func run() error {
 
 	secureCookies := os.Getenv("APP_ENV") != "development"
 
+	globalSecret, err := hex.DecodeString(
+		os.Getenv("OAUTH_GLOBAL_SECRET"),
+	)
+
+	if err != nil || len(globalSecret) != 32 {
+		log.Fatal("invalid OAUTH_GLOBAL_SECRET")
+	}
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		w.Write([]byte("OK"))
 	})
 
-	app.RegisterRoutes(mux, pool, redisClient, secureCookies)
+	app.RegisterRoutes(mux, pool, redisClient, secureCookies, globalSecret)
 
 	server := &http.Server{
 		Addr:    ":8085",
-		Handler: mux,
+		Handler: transport.CSRF(mux),
 	}
 
 	slog.Info("Starting auth-server", "addr", server.Addr)

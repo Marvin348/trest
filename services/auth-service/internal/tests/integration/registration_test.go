@@ -12,6 +12,7 @@ import (
 
 	"github.com/Marvin348/internal/app"
 	"github.com/Marvin348/internal/tests/testutil"
+	"github.com/Marvin348/internal/transport"
 	"github.com/Marvin348/internal/user"
 	"github.com/Marvin348/trest/packages/platform/httpx"
 	"github.com/stretchr/testify/require"
@@ -278,9 +279,9 @@ func registerUserWithPassword(
 	return rec
 }
 
-func newTestRouter() *http.ServeMux {
+func newTestRouter() http.Handler {
 	mux := http.NewServeMux()
 	// Registration does not create sessions, so these tests need no Redis.
-	app.RegisterRoutes(mux, testDB, nil, false)
-	return mux
+	app.RegisterRoutes(mux, testDB, nil, false, []byte(testOAuthGlobalSecret))
+	return transport.CSRF(mux)
 }

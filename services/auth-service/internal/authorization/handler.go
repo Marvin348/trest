@@ -1,0 +1,285 @@
+package authorization
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/url"
+
+	"github.com/Marvin348/internal/transport"
+	"github.com/Marvin348/trest/packages/platform/apperror"
+	"github.com/Marvin348/trest/packages/platform/httpx"
+	"github.com/ory/fosite"
+)
+
+type Handler struct {
+	oauth         fosite.OAuth2Provider
+	service       *Service
+	secureCookies bool
+}
+
+func NewHandler(oauth fosite.OAuth2Provider,
+	service *Service, secureCookies bool) *Handler {
+	return &Handler{
+		oauth:         oauth,
+		service:       service,
+		secureCookies: secureCookies,
+	}
+}
+
+func (h *Handler) Authorize(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+
+	ar, err := h.oauth.NewAuthorizeRequest(ctx, r)
+	if err != nil {
+		h.oauth.WriteAuthorizeError(ctx, w, ar, err)
+		return
+	}
+
+	var sessionID string
+
+	cookie, err := r.Cookie(transport.SessionCookieName)
+	if err == nil {
+		sessionID = cookie.Value
+	}
+
+	pending, err := h.service.Authorize(
+		ctx, sessionID, ar.GetRequestForm().Encode())
+	if err != nil {
+		h.oauth.WriteAuthorizeError(ctx, w, ar, fosite.ErrServerError)
+		return
+	}
+
+	redirectPath := "/consent"
+	if pending.Purpose == PurposeLogin {
+		redirectPath = "/login"
+	}
+
+	http.SetCookie(w, &http.Cookie{
+		Name:     "trest_pending_binding",
+		Value:    pending.BrowserBinding,
+		Path:     "/",
+		HttpOnly: true,
+		Secure:   h.secureCookies,
+		SameSite: http.SameSiteLaxMode,
+		MaxAge:   int(pendingAuthorizationTTL.Seconds()),
+	})
+
+	http.Redirect(
+		w,
+		r,
+		redirectPath+"?flow_id="+url.QueryEscape(pending.FlowID),
+		http.StatusFound,
+	)
+}
+
+func (h *Handler) Token(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+
+	ar, err := h.oauth.NewAccessRequest(ctx, r, &fosite.DefaultSession{})
+	if err != nil {
+		h.oauth.WriteAccessError(ctx, w, ar, err)
+		return
+	}
+
+	res, err := h.oauth.NewAccessResponse(ctx, ar)
+	if err != nil {
+		h.oauth.WriteAccessError(ctx, w, ar, err)
+		return
+	}
+
+	h.oauth.WriteAccessResponse(ctx, w, ar, res)
+}
+
+func (h *Handler) Resume(w http.ResponseWriter, r *http.Request) {
+	flowID := r.URL.Query().Get("flow_id")
+	if flowID == "" {
+		httpx.WriteError(w, &apperror.AppError{
+			Code:    apperror.Validation,
+			Message: "Missing flow ID",
+		})
+		return
+	}
+
+	sessionCookie, err := r.Cookie(transport.SessionCookieName)
+	if err != nil || sessionCookie.Value == "" {
+		httpx.WriteError(w, &apperror.AppError{
+			Code:    apperror.Unauthorized,
+			Message: "Login required",
+		})
+		return
+	}
+
+	bindingCookie, err := r.Cookie("trest_pending_binding")
+	if err != nil || bindingCookie.Value == "" {
+		httpx.WriteError(w, &apperror.AppError{
+			Code:    apperror.Validation,
+			Message: "Missing browser binding",
+		})
+		return
+	}
+
+	sessionID := sessionCookie.Value
+	binding := bindingCookie.Value
+
+	query, err := h.service.Resume(r.Context(), sessionID, flowID, binding)
+
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrLoginRequired):
+			httpx.WriteError(w, &apperror.AppError{
+				Code:    apperror.Unauthorized,
+				Message: "Login required",
+			})
+		case errors.Is(err, ErrInvalidPendingAuthorization):
+			httpx.WriteError(w, &apperror.AppError{
+				Code:    apperror.Validation,
+				Message: "Invalid or expired flow",
+			})
+		default:
+			http.Error(w, "Internal server error", http.StatusInternalServerError)
+		}
+		return
+	}
+
+	http.SetCookie(w, &http.Cookie{
+		Name:     "trest_pending_binding",
+		Value:    "",
+		Path:     "/",
+		MaxAge:   -1,
+		HttpOnly: true,
+		Secure:   h.secureCookies,
+		SameSite: http.SameSiteLaxMode,
+	})
+
+	// Resume the original authorization request after login.
+	// Redirect back to /oauth/authorize, not to the OAuth client callback.
+	http.Redirect(
+		w,
+		r,
+		"/oauth/authorize?"+query,
+		http.StatusFound,
+	)
+
+}
+
+func (h *Handler) Consent(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+
+	if err := r.ParseForm(); err != nil {
+		httpx.WriteError(w, &apperror.AppError{
+			Code:    apperror.Validation,
+			Message: "Invalid form",
+		})
+		return
+	}
+
+	flowID := r.PostForm.Get("flow_id")
+	decision := r.PostForm.Get("decision")
+
+	if flowID == "" || (decision != "approve" && decision != "deny") {
+		httpx.WriteError(w, &apperror.AppError{
+			Code:    apperror.Validation,
+			Message: "Invalid consent request",
+		})
+		return
+	}
+
+	sessionCookie, err := r.Cookie(transport.SessionCookieName)
+	if err != nil {
+		httpx.WriteError(w, &apperror.AppError{
+			Code:    apperror.Unauthorized,
+			Message: "Login required",
+		})
+		return
+	}
+
+	bindingCookie, err := r.Cookie("trest_pending_binding")
+	if err != nil {
+		httpx.WriteError(w, &apperror.AppError{
+			Code:    apperror.Validation,
+			Message: "Missing browser binding",
+		})
+		return
+	}
+
+	ar, res, err := h.service.Consent(
+		ctx,
+		sessionCookie.Value,
+		flowID,
+		bindingCookie.Value,
+		decision == "approve",
+	)
+	if ar != nil {
+		http.SetCookie(w, &http.Cookie{
+			Name:     "trest_pending_binding",
+			Value:    "",
+			Path:     "/",
+			MaxAge:   -1,
+			HttpOnly: true,
+			Secure:   h.secureCookies,
+			SameSite: http.SameSiteLaxMode,
+		})
+	}
+
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrLoginRequired):
+			httpx.WriteError(w, &apperror.AppError{
+				Code:    apperror.Unauthorized,
+				Message: "Login required",
+			})
+
+		case errors.Is(err, ErrInvalidPendingAuthorization):
+			httpx.WriteError(w, &apperror.AppError{
+				Code:    apperror.Validation,
+				Message: "Invalid or expired flow",
+			})
+
+		default:
+			if ar != nil {
+				h.oauth.WriteAuthorizeError(ctx, w, ar, err)
+			} else {
+				httpx.WriteError(w, err)
+			}
+		}
+		return
+	}
+
+	h.oauth.WriteAuthorizeResponse(ctx, w, ar, res)
+}
+
+func (h *Handler) GetConsent(w http.ResponseWriter, r *http.Request) {
+	flowID := r.URL.Query().Get("flow_id")
+	if flowID == "" {
+		httpx.WriteError(w, ErrInvalidPendingAuthorization)
+		return
+	}
+
+	sessionCookie, err := r.Cookie(transport.SessionCookieName)
+	if err != nil {
+		httpx.WriteError(w, ErrLoginRequired)
+		return
+	}
+
+	bindingCookie, err := r.Cookie("trest_pending_binding")
+	if err != nil {
+		httpx.WriteError(w, ErrInvalidPendingAuthorization)
+		return
+	}
+
+	details, err := h.service.GetConsent(
+		r.Context(),
+		sessionCookie.Value,
+		flowID,
+		bindingCookie.Value,
+	)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(details)
+}

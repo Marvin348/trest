@@ -7,13 +7,16 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/Marvin348/internal/app"
+	"github.com/Marvin348/internal/authorization"
 	"github.com/Marvin348/internal/session"
 	"github.com/Marvin348/internal/tests/testutil"
+	"github.com/Marvin348/internal/transport"
 	"github.com/Marvin348/internal/user"
 	"github.com/Marvin348/trest/packages/platform/apperror"
 	"github.com/Marvin348/trest/packages/platform/httpx"
@@ -22,8 +25,9 @@ import (
 )
 
 const (
-	loginTestEmail    = "testemail@gmail.com"
-	loginTestPassword = "TestPassword123!"
+	loginTestEmail        = "testemail@gmail.com"
+	loginTestPassword     = "TestPassword123!"
+	testOAuthGlobalSecret = "0123456789abcdef0123456789abcdef"
 )
 
 func TestLoginWithPassword(t *testing.T) {
@@ -82,6 +86,43 @@ func TestLoginWithPasswordNormalizesEmail(t *testing.T) {
 	require.Equal(t, registered.ID, response.UserID)
 	loginSessionCookie(t, rec)
 	assertLoginSessionCount(t, redisClient, 1)
+}
+
+func TestLoginWithPasswordResumesAuthorization(t *testing.T) {
+	mux, redisClient := newLoginTestRouter(t, false)
+	registered := createLoginTestUser(t, mux)
+	flowID := createPendingLogin(t, redisClient)
+
+	rec := loginWithRawBody(t, mux,
+		`{"email":"testemail@gmail.com","password":"TestPassword123!"}`, flowID)
+	require.Equal(t, http.StatusSeeOther, rec.Code, rec.Body.String())
+	location, err := rec.Result().Location()
+	require.NoError(t, err)
+	require.Equal(t, "/oauth/resume", location.Path)
+	require.Equal(t, flowID, location.Query().Get("flow_id"))
+
+	cookie := loginSessionCookie(t, rec)
+	saved, err := session.NewService(session.NewRepository(redisClient)).GetByID(context.Background(), cookie.Value)
+	require.NoError(t, err, "session must exist before redirecting to resume")
+	require.Equal(t, registered.ID, saved.UserID)
+	assertLoginSessionCount(t, redisClient, 1)
+
+	_, err = authorization.NewPendingRepository(redisClient).Get(context.Background(), flowID)
+	require.NoError(t, err, "login must leave the pending flow for resume")
+}
+
+func TestLoginWithPasswordDoesNotResumeOnFailure(t *testing.T) {
+	mux, redisClient := newLoginTestRouter(t, false)
+	createLoginTestUser(t, mux)
+	flowID := createPendingLogin(t, redisClient)
+
+	rec := loginWithRawBody(t, mux,
+		`{"email":"testemail@gmail.com","password":"wrong-password"}`, flowID)
+	assertLoginError(t, rec, http.StatusUnauthorized, apperror.Unauthorized, "Invalid email or password")
+	require.Empty(t, rec.Header().Get("Location"))
+	assertLoginSessionCount(t, redisClient, 0)
+	_, err := authorization.NewPendingRepository(redisClient).Get(context.Background(), flowID)
+	require.NoError(t, err)
 }
 
 func TestLoginWithPasswordRejectsInvalidCredentials(t *testing.T) {
@@ -163,7 +204,7 @@ func TestLoginWithPasswordRejectsInvalidJSON(t *testing.T) {
 		{"array instead of object", `[]`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			rec := loginWithRawBody(t, mux, tc.body)
+			rec := loginWithRawBody(t, mux, tc.body, "")
 			assertLoginError(t, rec, http.StatusBadRequest, apperror.Validation, "Invalid JSON body")
 		})
 	}
@@ -254,7 +295,7 @@ func TestLoginWithPasswordFailsWhenSessionCannotBeSaved(t *testing.T) {
 	assertLoginSessionCount(t, redisClient, 0)
 }
 
-func newLoginTestRouter(t *testing.T, secureCookies bool) (*http.ServeMux, *goredis.Client) {
+func newLoginTestRouter(t *testing.T, secureCookies bool) (http.Handler, *goredis.Client) {
 	t.Helper()
 
 	t.Setenv("GITHUB_CLIENT_ID", "test-client")
@@ -265,8 +306,8 @@ func newLoginTestRouter(t *testing.T, secureCookies bool) (*http.ServeMux, *gore
 	redisClient := testutil.StartRedis(t)
 	mux := http.NewServeMux()
 
-	app.RegisterRoutes(mux, testDB, redisClient, secureCookies)
-	return mux, redisClient
+	app.RegisterRoutes(mux, testDB, redisClient, secureCookies, []byte(testOAuthGlobalSecret))
+	return transport.CSRF(mux), redisClient
 }
 
 func createLoginTestUser(t *testing.T, mux http.Handler) user.RegisterResponse {
@@ -289,14 +330,19 @@ func loginWithPassword(t *testing.T, mux http.Handler, body map[string]any) *htt
 	data, err := json.Marshal(body)
 	require.NoError(t, err)
 
-	return loginWithRawBody(t, mux, string(data))
+	return loginWithRawBody(t, mux, string(data), "")
 }
 
-func loginWithRawBody(t *testing.T, mux http.Handler, body string) *httptest.ResponseRecorder {
+func loginWithRawBody(t *testing.T, mux http.Handler, body, flowID string) *httptest.ResponseRecorder {
 	t.Helper()
 
-	req := httptest.NewRequest(http.MethodPost, "/auth/login", strings.NewReader(body))
+	target := "/auth/login"
+	if flowID != "" {
+		target += "?flow_id=" + url.QueryEscape(flowID)
+	}
+	req := httptest.NewRequest(http.MethodPost, target, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Sec-Fetch-Site", "same-origin")
 
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
@@ -329,7 +375,20 @@ func assertLoginError(t *testing.T, rec *httptest.ResponseRecorder, status int, 
 func assertLoginSessionCount(t *testing.T, client *goredis.Client, want int64) {
 	t.Helper()
 
-	count, err := client.DBSize(context.Background()).Result()
+	keys, err := client.Keys(context.Background(), "session:*").Result()
 	require.NoError(t, err)
-	require.Equal(t, want, count)
+	require.Len(t, keys, int(want))
+}
+
+func createPendingLogin(t *testing.T, client *goredis.Client) string {
+	t.Helper()
+
+	const flowID = "test-pending-login"
+	err := authorization.NewPendingRepository(client).Save(context.Background(), flowID,
+		authorization.PendingAuthorization{
+			Query: "client_id=test-client", Purpose: authorization.PurposeLogin,
+			BrowserBinding: "test-pending-binding",
+		}, 10*time.Minute)
+	require.NoError(t, err)
+	return flowID
 }

@@ -8,9 +8,11 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"testing"
 	"time"
 
+	"github.com/Marvin348/internal/authorization"
 	"github.com/Marvin348/internal/oauthflow"
 	"github.com/Marvin348/internal/session"
 	"github.com/Marvin348/internal/tests/testutil"
@@ -24,7 +26,7 @@ import (
 func TestStartGitHubLogin(t *testing.T) {
 	mux, redisClient := newLoginTestRouter(t, false)
 
-	rec := startLoginWithGitHub(t, mux)
+	rec := startLoginWithGitHub(t, mux, "")
 	res := rec.Result()
 	defer res.Body.Close()
 
@@ -69,6 +71,7 @@ func TestStartGitHubLogin(t *testing.T) {
 
 	assert.Equal(t, bindingCookie.Value, storedFlow.BrowserBinding)
 	assert.NotEmpty(t, storedFlow.CodeVerifier)
+	assert.Empty(t, storedFlow.PendingAuthorizationID)
 
 	assert.Equal(t,
 		oauth2.S256ChallengeFromVerifier(storedFlow.CodeVerifier),
@@ -81,11 +84,34 @@ func TestStartGitHubLogin(t *testing.T) {
 	assert.LessOrEqual(t, ttl, 600*time.Second)
 }
 
+func TestStartGitHubLoginKeepsPendingAuthorization(t *testing.T) {
+	mux, redisClient := newLoginTestRouter(t, false)
+	flowID := createPendingLogin(t, redisClient)
+
+	rec := startLoginWithGitHub(t, mux, flowID)
+	require.Equal(t, http.StatusFound, rec.Code, rec.Body.String())
+	location, err := rec.Result().Location()
+	require.NoError(t, err)
+	require.Equal(t, "github.com", location.Host)
+	require.Empty(t, location.Query().Get("flow_id"), "keep the pending flow ID on the server")
+	state := location.Query().Get("state")
+	require.NotEmpty(t, state)
+
+	key := fmt.Sprintf("oauth:github:%x", sha256.Sum256([]byte(state)))
+	data, err := redisClient.Get(context.Background(), key).Bytes()
+	require.NoError(t, err)
+	var flow oauthflow.OAuthFlow
+	require.NoError(t, json.Unmarshal(data, &flow))
+	require.Equal(t, flowID, flow.PendingAuthorizationID)
+	_, err = authorization.NewPendingRepository(redisClient).Get(context.Background(), flowID)
+	require.NoError(t, err, "starting GitHub login must not consume the pending authorization")
+}
+
 func TestStartGitHubLoginCreatesFreshFlow(t *testing.T) {
 	mux, redisClient := newLoginTestRouter(t, false)
 
-	first := startLoginWithGitHub(t, mux)
-	second := startLoginWithGitHub(t, mux)
+	first := startLoginWithGitHub(t, mux, "")
+	second := startLoginWithGitHub(t, mux, "")
 
 	require.Equal(t, http.StatusFound, first.Code)
 	require.Equal(t, http.StatusFound, second.Code)
@@ -112,7 +138,7 @@ func TestStartGitHubLoginCreatesFreshFlow(t *testing.T) {
 func TestStartGitHubLoginSetsSecureCookie(t *testing.T) {
 	mux, _ := newLoginTestRouter(t, true)
 
-	rec := startLoginWithGitHub(t, mux)
+	rec := startLoginWithGitHub(t, mux, "")
 	require.Equal(t, http.StatusFound, rec.Code)
 
 	cookies := rec.Result().Cookies()
@@ -126,7 +152,7 @@ func TestStartGitHubLoginFailsWhenFlowCannotBeSaved(t *testing.T) {
 	err := redisClient.Do(context.Background(), "ACL", "SETUSER", "default", "-set").Err()
 	require.NoError(t, err)
 
-	rec := startLoginWithGitHub(t, mux)
+	rec := startLoginWithGitHub(t, mux, "")
 	require.Equal(t, http.StatusInternalServerError, rec.Code, rec.Body.String())
 	require.JSONEq(t, `{"error":{"code":"INTERNAL_ERROR","message":"Internal server error"}}`, rec.Body.String())
 
@@ -141,7 +167,7 @@ func TestStartGitHubLoginFailsWhenFlowCannotBeSaved(t *testing.T) {
 func TestGitHubCallback(t *testing.T) {
 	ctx := testutil.NewGitHubMockContext(t, mockGitHubLogin)
 	mux, redisClient := newLoginTestRouter(t, false)
-	state, bindingCookie := prepareGitHubCallback(t, mux)
+	state, bindingCookie := prepareGitHubCallback(t, mux, "")
 
 	req := httptest.NewRequest(
 		http.MethodGet,
@@ -207,6 +233,48 @@ func TestGitHubCallback(t *testing.T) {
 	require.Zero(t, exists, "OAuth flow must be consumed after the callback")
 }
 
+func TestGitHubCallbackResumesAuthorization(t *testing.T) {
+	mux, redisClient := newLoginTestRouter(t, false)
+	flowID := createPendingLogin(t, redisClient)
+	ctx := testutil.NewGitHubMockContext(t, mockGitHubLogin)
+	state, binding := prepareGitHubCallback(t, mux, flowID)
+
+	rec := completeGitHubCallback(t, mux, ctx, state, binding)
+	require.Equal(t, http.StatusSeeOther, rec.Code, rec.Body.String())
+	location, err := rec.Result().Location()
+	require.NoError(t, err)
+	require.Equal(t, "/oauth/resume", location.Path)
+	require.Equal(t, flowID, location.Query().Get("flow_id"))
+
+	var sessionCookie, deletedBinding *http.Cookie
+	for _, cookie := range rec.Result().Cookies() {
+		switch cookie.Name {
+		case "trest_session":
+			sessionCookie = cookie
+		case "trest_oauth_binding":
+			deletedBinding = cookie
+		}
+	}
+	require.NotNil(t, sessionCookie)
+	require.NotEmpty(t, sessionCookie.Value)
+	require.NotNil(t, deletedBinding)
+	require.Equal(t, -1, deletedBinding.MaxAge)
+	require.Empty(t, deletedBinding.Value)
+
+	saved, err := session.NewService(session.NewRepository(redisClient)).GetByID(ctx, sessionCookie.Value)
+	require.NoError(t, err, "session must exist before redirecting to resume")
+	githubUser, err := user.NewRepository(testDB).FindByIdentity(ctx, "github", "12345")
+	require.NoError(t, err)
+	require.Equal(t, githubUser.ID, saved.UserID)
+	assertLoginSessionCount(t, redisClient, 1)
+	_, err = authorization.NewPendingRepository(redisClient).Get(ctx, flowID)
+	require.NoError(t, err, "callback must leave the pending authorization for resume")
+	key := fmt.Sprintf("oauth:github:%x", sha256.Sum256([]byte(state)))
+	exists, err := redisClient.Exists(ctx, key).Result()
+	require.NoError(t, err)
+	require.Zero(t, exists, "GitHub state must be consumed")
+}
+
 func TestGitHubCallbackRejectsMissingInput(t *testing.T) {
 	mux, redisClient := newLoginTestRouter(t, false)
 	ctx := testutil.NewGitHubMockContext(t, func(w http.ResponseWriter, r *http.Request) {
@@ -243,7 +311,7 @@ func TestGitHubCallbackRejectsMissingInput(t *testing.T) {
 
 func TestGitHubCallbackRejectsWrongBinding(t *testing.T) {
 	mux, redisClient := newLoginTestRouter(t, false)
-	state, binding := prepareGitHubCallback(t, mux)
+	state, binding := prepareGitHubCallback(t, mux, "")
 	binding.Value = "wrong-binding"
 	ctx := testutil.NewGitHubMockContext(t, func(w http.ResponseWriter, r *http.Request) {
 		t.Errorf("unexpected GitHub request: %s", r.URL.Path)
@@ -259,7 +327,7 @@ func TestGitHubCallbackRejectsWrongBinding(t *testing.T) {
 
 func TestGitHubCallbackRejectsUnknownOrExpiredState(t *testing.T) {
 	mux, redisClient := newLoginTestRouter(t, false)
-	state, binding := prepareGitHubCallback(t, mux)
+	state, binding := prepareGitHubCallback(t, mux, "")
 	ctx := testutil.NewGitHubMockContext(t, func(w http.ResponseWriter, r *http.Request) {
 		t.Errorf("unexpected GitHub request: %s", r.URL.Path)
 		w.WriteHeader(http.StatusInternalServerError)
@@ -295,7 +363,7 @@ func TestGitHubCallbackLogsInExistingUserAndRejectsReplay(t *testing.T) {
 	})
 	existing, err := user.NewRepository(testDB).CreateWithIdentity(ctx, "existing@example.com", "github", "12345")
 	require.NoError(t, err)
-	state, binding := prepareGitHubCallback(t, mux)
+	state, binding := prepareGitHubCallback(t, mux, "")
 
 	rec := completeGitHubCallback(t, mux, ctx, state, binding)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
@@ -334,7 +402,7 @@ func TestGitHubCallbackRejectsGitHubFailures(t *testing.T) {
 				}
 				mockGitHubLogin(w, r)
 			})
-			state, binding := prepareGitHubCallback(t, mux)
+			state, binding := prepareGitHubCallback(t, mux, "")
 
 			rec := completeGitHubCallback(t, mux, ctx, state, binding)
 
@@ -359,7 +427,7 @@ func TestGitHubCallbackRollsBackWhenIdentityInsertFails(t *testing.T) {
 		_, err := testDB.Exec(context.Background(), "ALTER TABLE user_identities DROP CONSTRAINT IF EXISTS github_test_failure")
 		require.NoError(t, err)
 	})
-	state, binding := prepareGitHubCallback(t, mux)
+	state, binding := prepareGitHubCallback(t, mux, "")
 
 	rec := completeGitHubCallback(t, mux, ctx, state, binding)
 
@@ -407,10 +475,11 @@ func assertGitHubUserCount(t *testing.T, want int) {
 func prepareGitHubCallback(
 	t *testing.T,
 	mux http.Handler,
+	flowID string,
 ) (string, *http.Cookie) {
 	t.Helper()
 
-	rec := startLoginWithGitHub(t, mux)
+	rec := startLoginWithGitHub(t, mux, flowID)
 	require.Equal(t, http.StatusFound, rec.Code)
 
 	res := rec.Result()
@@ -432,10 +501,14 @@ func prepareGitHubCallback(
 	return "", nil
 }
 
-func startLoginWithGitHub(t *testing.T, mux http.Handler) *httptest.ResponseRecorder {
+func startLoginWithGitHub(t *testing.T, mux http.Handler, flowID string) *httptest.ResponseRecorder {
 	t.Helper()
 
-	req := httptest.NewRequest(http.MethodGet, "/auth/github", nil)
+	target := "/auth/github"
+	if flowID != "" {
+		target += "?flow_id=" + url.QueryEscape(flowID)
+	}
+	req := httptest.NewRequest(http.MethodGet, target, nil)
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 

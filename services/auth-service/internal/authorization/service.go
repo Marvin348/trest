@@ -1,0 +1,229 @@
+package authorization
+
+import (
+	"context"
+	"crypto/subtle"
+	"errors"
+	"fmt"
+
+	"github.com/Marvin348/internal/security"
+	"github.com/Marvin348/internal/session"
+	"github.com/ory/fosite"
+)
+
+type Service struct {
+	sessionService *session.Service
+	oauth          fosite.OAuth2Provider
+	pendingRepo    *PendingRepository
+	repo           *Repository
+}
+
+func NewService(oauth fosite.OAuth2Provider,
+	sessionService *session.Service,
+	pendingRepo *PendingRepository,
+	repo *Repository,
+) *Service {
+	return &Service{
+		oauth:          oauth,
+		sessionService: sessionService,
+		pendingRepo:    pendingRepo,
+		repo:           repo,
+	}
+}
+
+func (s *Service) Authorize(ctx context.Context,
+	sessionID string, query string) (*PendingAuthorizationResult, error) {
+	if sessionID == "" {
+		return s.createPendingAuthorization(ctx, query, PurposeLogin, "")
+	}
+
+	sess, err := s.sessionService.GetByID(ctx, sessionID)
+	if err != nil {
+		if errors.Is(err, session.ErrSessionNotFound) ||
+			errors.Is(err, session.ErrSessionExpired) {
+			return s.createPendingAuthorization(ctx, query, PurposeLogin, "")
+		}
+
+		return nil, fmt.Errorf("authorize: %w", err)
+	}
+
+	return s.createPendingAuthorization(ctx, query, PurposeConsent, sess.UserID.String())
+}
+
+func (s *Service) createPendingAuthorization(
+	ctx context.Context,
+	query string,
+	purpose string,
+	userID string,
+) (*PendingAuthorizationResult, error) {
+	flowID, err := security.GenerateRandomToken()
+
+	if err != nil {
+		return nil, fmt.Errorf("generate flow id: %w", err)
+	}
+
+	browserBinding, err := security.GenerateRandomToken()
+	if err != nil {
+		return nil, fmt.Errorf("generate browser binding: %w", err)
+	}
+
+	pending := PendingAuthorization{
+		Query:          query,
+		BrowserBinding: browserBinding,
+		Purpose:        purpose,
+		UserID:         userID,
+	}
+
+	err = s.pendingRepo.Save(ctx, flowID, pending, pendingAuthorizationTTL)
+	if err != nil {
+		return nil, fmt.Errorf("save pending authorization: %w", err)
+	}
+
+	return &PendingAuthorizationResult{
+		FlowID:         flowID,
+		BrowserBinding: browserBinding,
+		Purpose:        purpose,
+	}, nil
+}
+
+func (s *Service) Resume(ctx context.Context,
+	sessionID string, flowID string, browserBinding string) (string, error) {
+	_, err := s.sessionService.GetByID(ctx, sessionID)
+	if err != nil {
+		if errors.Is(err, session.ErrSessionNotFound) ||
+			errors.Is(err, session.ErrSessionExpired) {
+			return "", ErrLoginRequired
+		}
+
+		return "", fmt.Errorf("get session: %w", err)
+	}
+
+	pending, err := s.pendingRepo.Consume(ctx, flowID, browserBinding, PurposeLogin, "")
+	if err != nil {
+		return "", fmt.Errorf("consume pending authorization: %w", err)
+	}
+
+	return pending.Query, nil
+}
+
+func (s *Service) consumeConsent(
+	ctx context.Context,
+	sessionID string,
+	flowID string,
+	browserBinding string,
+) (*PendingAuthorization, string, error) {
+	sess, err := s.sessionService.GetByID(ctx, sessionID)
+	if err != nil {
+		if errors.Is(err, session.ErrSessionNotFound) ||
+			errors.Is(err, session.ErrSessionExpired) {
+			return nil, "", ErrLoginRequired
+		}
+
+		return nil, "", fmt.Errorf("get session: %w", err)
+	}
+
+	userID := sess.UserID.String()
+
+	pending, err := s.pendingRepo.Consume(
+		ctx,
+		flowID,
+		browserBinding,
+		PurposeConsent,
+		userID,
+	)
+	if err != nil {
+		return nil, "", fmt.Errorf("consume consent: %w", err)
+	}
+
+	return pending, userID, nil
+}
+
+func (s *Service) Consent(
+	ctx context.Context,
+	sessionID string,
+	flowID string,
+	browserBinding string,
+	approved bool,
+) (fosite.AuthorizeRequester, fosite.AuthorizeResponder, error) {
+	pending, userID, err := s.consumeConsent(ctx, sessionID, flowID, browserBinding)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	ar, err := s.restoreAuthorizationRequest(ctx, pending.Query)
+	if err != nil {
+		return ar, nil, err
+	}
+
+	if !approved {
+		return ar, nil, fosite.ErrAccessDenied
+	}
+
+	// Grant the requested scopes after explicit user consent.
+	for _, scope := range ar.GetRequestedScopes() {
+		ar.GrantScope(scope)
+	}
+
+	oauthSession := &fosite.DefaultSession{
+		Subject: userID,
+	}
+
+	// Generate the authorization code and persist
+	// the authorization code and PKCE session in Redis.
+	res, err := s.oauth.NewAuthorizeResponse(
+		ctx,
+		ar,
+		oauthSession,
+	)
+	return ar, res, err
+}
+
+func (s *Service) GetConsent(
+	ctx context.Context,
+	sessionID string,
+	flowID string,
+	browserBinding string,
+) (*ConsentDetails, error) {
+	sess, err := s.sessionService.GetByID(ctx, sessionID)
+	if err != nil {
+		if errors.Is(err, session.ErrSessionNotFound) ||
+			errors.Is(err, session.ErrSessionExpired) {
+			return nil, ErrLoginRequired
+		}
+
+		return nil, fmt.Errorf("get session: %w", err)
+	}
+
+	pending, err := s.pendingRepo.Get(ctx, flowID)
+	if err != nil {
+		return nil, fmt.Errorf("get pending authorization: %w", err)
+	}
+
+	if pending.Purpose != PurposeConsent ||
+		pending.UserID != sess.UserID.String() ||
+		subtle.ConstantTimeCompare(
+			[]byte(pending.BrowserBinding),
+			[]byte(browserBinding),
+		) != 1 {
+		return nil, ErrInvalidPendingAuthorization
+	}
+
+	ar, err := s.restoreAuthorizationRequest(ctx, pending.Query)
+	if err != nil {
+		return nil, err
+	}
+
+	client, err := s.repo.GetByID(
+		ctx,
+		ar.GetClient().GetID(),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("get oauth client: %w", err)
+	}
+
+	return &ConsentDetails{
+		ClientID:   client.ID,
+		ClientName: client.Name,
+		Scopes:     ar.GetRequestedScopes(),
+	}, nil
+}

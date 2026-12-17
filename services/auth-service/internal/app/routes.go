@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"os"
 
+	"github.com/Marvin348/internal/authorization"
 	"github.com/Marvin348/internal/oauthflow"
 	"github.com/Marvin348/internal/provider"
 	"github.com/Marvin348/internal/session"
@@ -13,12 +14,14 @@ import (
 )
 
 func RegisterRoutes(mux *http.ServeMux, pool *pgxpool.Pool,
-	redisClient *redis.Client, secureCookies bool) {
+	redisClient *redis.Client, secureCookies bool,
+	globalSecret []byte) {
 	sessionRepo := session.NewRepository(redisClient)
 	sessionService := session.NewService(sessionRepo)
 
 	registerUserRoutes(mux, pool, redisClient, sessionService, secureCookies)
 	registerSessionRoutes(mux, sessionService, secureCookies)
+	registerOAuthRoutes(mux, pool, redisClient, globalSecret, secureCookies)
 }
 
 func registerUserRoutes(mux *http.ServeMux, pool *pgxpool.Pool,
@@ -46,4 +49,20 @@ func newGitHubProvider() *provider.GitHubProvider {
 		os.Getenv("GITHUB_CLIENT_SECRET"),
 		os.Getenv("GITHUB_REDIRECT_URI"),
 	)
+}
+
+func registerOAuthRoutes(mux *http.ServeMux, pool *pgxpool.Pool,
+	redisClient *redis.Client, globalSecret []byte, secureCookies bool) {
+	sessionRepo := session.NewRepository(redisClient)
+	sessionService := session.NewService(sessionRepo)
+
+	pendingRepo := authorization.NewPendingRepository(redisClient)
+
+	repo := authorization.NewRepository(pool)
+	storage := authorization.NewStorage(repo, redisClient)
+	oauthProvider := authorization.NewOAuthProvider(storage, globalSecret)
+	service := authorization.NewService(oauthProvider, sessionService, pendingRepo, repo)
+	handler := authorization.NewHandler(oauthProvider, service, secureCookies)
+
+	authorization.RegisterRoutes(mux, handler)
 }

@@ -24,7 +24,7 @@ func NewService(repo *Repository) *Service {
 
 const flowTTL = 10 * time.Minute
 
-func (s *Service) Create(ctx context.Context) (*CreatedFlow, error) {
+func (s *Service) Create(ctx context.Context, flowID string) (*CreatedFlow, error) {
 	state, err := security.GenerateRandomToken()
 	if err != nil {
 		return nil, fmt.Errorf("generate state: %w", err)
@@ -38,8 +38,9 @@ func (s *Service) Create(ctx context.Context) (*CreatedFlow, error) {
 	codeVerifier := oauth2.GenerateVerifier()
 
 	flow := OAuthFlow{
-		CodeVerifier:   codeVerifier,
-		BrowserBinding: browserBindings,
+		CodeVerifier:           codeVerifier,
+		BrowserBinding:         browserBindings,
+		PendingAuthorizationID: flowID,
 	}
 
 	if err := s.repo.Save(ctx, state, flow, flowTTL); err != nil {

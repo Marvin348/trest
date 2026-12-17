@@ -55,6 +55,20 @@ func (s *Service) Delete(ctx context.Context, sessionID string) error {
 	return nil
 }
 
+func (s *Service) GetByID(ctx context.Context,
+	sessionID string) (*Session, error) {
+	session, err := s.repo.GetByID(ctx, sessionID)
+	if err != nil {
+		return nil, fmt.Errorf("get session: %w", err)
+	}
+
+	if !time.Now().Before(session.ExpiresAt) {
+        return nil, ErrSessionExpired
+    }
+
+	return session, nil
+}
+
 func generateSessionID() (string, error) {
 	b := make([]byte, 32)
 

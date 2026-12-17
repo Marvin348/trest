@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -49,4 +50,22 @@ func (r *Repository) Delete(ctx context.Context, sessionID string) error {
 	}
 
 	return nil
+}
+
+func (r *Repository) GetByID(ctx context.Context,
+	sessionID string) (*Session, error) {
+	data, err := r.db.Get(ctx, sessionKey(sessionID)).Bytes()
+	if err != nil {
+		if errors.Is(err, redis.Nil) {
+			return nil, ErrSessionNotFound
+		}
+		return nil, fmt.Errorf("redis get session: %w", err)
+	}
+
+	var session Session
+	if err := json.Unmarshal(data, &session); err != nil {
+		return nil, fmt.Errorf("unmarshal session: %w", err)
+	}
+
+	return &session, nil
 }

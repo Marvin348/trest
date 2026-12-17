@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/Marvin348/internal/oauthflow"
@@ -123,6 +124,16 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 		h.secureCookies,
 	)
 
+	if flowID := r.URL.Query().Get("flow_id"); flowID != "" {
+		http.Redirect(
+			w,
+			r,
+			"/oauth/resume?flow_id="+url.QueryEscape(flowID),
+			http.StatusSeeOther,
+		)
+		return
+	}
+
 	response := LoginResponse{
 		UserID: result.UserID,
 	}
@@ -133,7 +144,9 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) StartGitHubLogin(w http.ResponseWriter, r *http.Request) {
-	flow, err := h.oauthService.Create(r.Context())
+	flowID := r.URL.Query().Get("flow_id")
+
+	flow, err := h.oauthService.Create(r.Context(), flowID)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
@@ -200,6 +213,17 @@ func (h *Handler) GitHubCallback(w http.ResponseWriter, r *http.Request) {
 		result.ExpiresAt,
 		h.secureCookies,
 	)
+
+	if result.PendingAuthorizationID != "" {
+		http.Redirect(
+			w,
+			r,
+			"/oauth/resume?flow_id="+
+				url.QueryEscape(result.PendingAuthorizationID),
+			http.StatusSeeOther,
+		)
+		return
+	}
 
 	response := LoginResponse{
 		UserID: result.UserID,

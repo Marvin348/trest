@@ -164,6 +164,7 @@ func (s *Service) LoginWithGitHub(ctx context.Context,
 		UserID:    user.ID,
 		SessionID: session.ID,
 		ExpiresAt: session.ExpiresAt,
+		PendingAuthorizationID: flow.PendingAuthorizationID,
 	}, nil
 
 }

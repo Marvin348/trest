@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-const sessionCookieName = "trest_session"
+const SessionCookieName = "trest_session"
 
 func SetSessionCookie(
 	w http.ResponseWriter,
@@ -14,7 +14,7 @@ func SetSessionCookie(
 	secure bool,
 ) {
 	http.SetCookie(w, &http.Cookie{
-		Name:     sessionCookieName,
+		Name:     SessionCookieName,
 		Value:    sessionID,
 		Path:     "/",
 		Expires:  expiresAt,
@@ -25,7 +25,7 @@ func SetSessionCookie(
 }
 
 func ReadSessionCookie(r *http.Request) (*http.Cookie, error) {
-	return r.Cookie(sessionCookieName)
+	return r.Cookie(SessionCookieName)
 }
 
 func DeleteSessionCookie(
@@ -33,7 +33,7 @@ func DeleteSessionCookie(
 	secure bool,
 ) {
 	http.SetCookie(w, &http.Cookie{
-		Name:     sessionCookieName,
+		Name:     SessionCookieName,
 		Value:    "",
 		Path:     "/",
 		MaxAge:   -1,

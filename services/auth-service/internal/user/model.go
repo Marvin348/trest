@@ -30,9 +30,10 @@ type LoginCredentials struct {
 }
 
 type LoginResult struct {
-	UserID    uuid.UUID
-	SessionID string
-	ExpiresAt time.Time
+	UserID                 uuid.UUID
+	SessionID              string
+	ExpiresAt              time.Time
+	PendingAuthorizationID string
 }
 
 type LoginResponse struct {

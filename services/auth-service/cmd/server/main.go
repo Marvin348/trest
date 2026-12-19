@@ -71,13 +71,18 @@ func run() error {
 		log.Fatal("invalid OAUTH_GLOBAL_SECRET")
 	}
 
+	adminToken := os.Getenv("ADMIN_REGISTRATION_TOKEN")
+	if adminToken == "" {
+		log.Fatal("ADMIN_REGISTRATION_TOKEN is missing")
+	}
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		w.Write([]byte("OK"))
 	})
 
-	app.RegisterRoutes(mux, pool, redisClient, secureCookies, globalSecret)
+	app.RegisterRoutes(mux, pool, redisClient, secureCookies, globalSecret, adminToken)
 
 	server := &http.Server{
 		Addr:    ":8085",

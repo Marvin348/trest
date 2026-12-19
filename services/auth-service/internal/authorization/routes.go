@@ -1,8 +1,19 @@
 package authorization
 
-import "net/http"
+import (
+	"net/http"
 
-func RegisterRoutes(mux *http.ServeMux, h *Handler) {
+	"github.com/Marvin348/internal/middleware"
+)
+
+func RegisterRoutes(mux *http.ServeMux, h *Handler, adminToken string) {
+	mux.Handle(
+		"POST /admin/oauth/clients",
+		middleware.AdminMiddleware(adminToken)(
+			http.HandlerFunc(h.RegisterClient),
+		),
+	)
+
 	mux.HandleFunc("GET /oauth/authorize", h.Authorize)
 	mux.HandleFunc("POST /oauth/consent", h.Consent)
 	mux.HandleFunc("GET /oauth/consent", h.GetConsent)

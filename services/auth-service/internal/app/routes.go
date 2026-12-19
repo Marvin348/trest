@@ -15,13 +15,13 @@ import (
 
 func RegisterRoutes(mux *http.ServeMux, pool *pgxpool.Pool,
 	redisClient *redis.Client, secureCookies bool,
-	globalSecret []byte) {
+	globalSecret []byte, adminToken string) {
 	sessionRepo := session.NewRepository(redisClient)
 	sessionService := session.NewService(sessionRepo)
 
 	registerUserRoutes(mux, pool, redisClient, sessionService, secureCookies)
 	registerSessionRoutes(mux, sessionService, secureCookies)
-	registerOAuthRoutes(mux, pool, redisClient, globalSecret, secureCookies)
+	registerOAuthRoutes(mux, pool, redisClient, globalSecret, secureCookies, adminToken)
 }
 
 func registerUserRoutes(mux *http.ServeMux, pool *pgxpool.Pool,
@@ -52,7 +52,8 @@ func newGitHubProvider() *provider.GitHubProvider {
 }
 
 func registerOAuthRoutes(mux *http.ServeMux, pool *pgxpool.Pool,
-	redisClient *redis.Client, globalSecret []byte, secureCookies bool) {
+	redisClient *redis.Client, globalSecret []byte, secureCookies bool,
+	adminToken string) {
 	sessionRepo := session.NewRepository(redisClient)
 	sessionService := session.NewService(sessionRepo)
 
@@ -60,9 +61,10 @@ func registerOAuthRoutes(mux *http.ServeMux, pool *pgxpool.Pool,
 
 	repo := authorization.NewRepository(pool)
 	storage := authorization.NewStorage(repo, redisClient)
-	oauthProvider := authorization.NewOAuthProvider(storage, globalSecret)
-	service := authorization.NewService(oauthProvider, sessionService, pendingRepo, repo)
+
+	oauthProvider, hasher := authorization.NewOAuthProvider(storage, globalSecret)
+	service := authorization.NewService(oauthProvider, sessionService, pendingRepo, repo, hasher)
 	handler := authorization.NewHandler(oauthProvider, service, secureCookies)
 
-	authorization.RegisterRoutes(mux, handler)
+	authorization.RegisterRoutes(mux, handler, adminToken)
 }

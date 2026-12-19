@@ -306,7 +306,7 @@ func newLoginTestRouter(t *testing.T, secureCookies bool) (http.Handler, *goredi
 	redisClient := testutil.StartRedis(t)
 	mux := http.NewServeMux()
 
-	app.RegisterRoutes(mux, testDB, redisClient, secureCookies, []byte(testOAuthGlobalSecret))
+	app.RegisterRoutes(mux, testDB, redisClient, secureCookies, []byte(testOAuthGlobalSecret), "")
 	return transport.CSRF(mux), redisClient
 }
 

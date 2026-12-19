@@ -18,7 +18,8 @@ const (
 	pkceTTL                 = authorizeCodeTTL
 )
 
-func NewOAuthProvider(storage *Storage, globalSecret []byte) fosite.OAuth2Provider {
+func NewOAuthProvider(storage *Storage,
+	globalSecret []byte) (fosite.OAuth2Provider, fosite.Hasher) {
 	config := &fosite.Config{
 		GlobalSecret:                   globalSecret,
 		AuthorizeCodeLifespan:          authorizeCodeTTL,
@@ -31,7 +32,7 @@ func NewOAuthProvider(storage *Storage, globalSecret []byte) fosite.OAuth2Provid
 
 	strategy := compose.NewOAuth2HMACStrategy(config)
 
-	return compose.Compose(
+	oauthProvider := compose.Compose(
 		config,
 		storage,
 		strategy,
@@ -41,6 +42,10 @@ func NewOAuthProvider(storage *Storage, globalSecret []byte) fosite.OAuth2Provid
 		compose.OAuth2TokenIntrospectionFactory,
 		compose.OAuth2TokenRevocationFactory,
 	)
+
+	hasher := config.GetSecretsHasher(context.Background())
+
+	return oauthProvider, hasher
 }
 
 func (s *Service) restoreAuthorizationRequest(ctx context.Context,

@@ -3,16 +3,19 @@ package authorization
 import (
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/url"
 
 	"github.com/Marvin348/internal/transport"
 	"github.com/Marvin348/trest/packages/platform/apperror"
 	"github.com/Marvin348/trest/packages/platform/httpx"
+	"github.com/go-playground/validator/v10"
 	"github.com/ory/fosite"
 )
 
 type Handler struct {
+	validate      *validator.Validate
 	oauth         fosite.OAuth2Provider
 	service       *Service
 	secureCookies bool
@@ -24,6 +27,41 @@ func NewHandler(oauth fosite.OAuth2Provider,
 		oauth:         oauth,
 		service:       service,
 		secureCookies: secureCookies,
+		validate:      newValidator(),
+	}
+}
+
+func (h *Handler) RegisterClient(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+
+	var input RegisterClientInput
+
+	if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
+		httpx.WriteError(w, &apperror.AppError{
+			Code:    apperror.Validation,
+			Message: "Invalid JSON body",
+			Cause:   err,
+		})
+		return
+	}
+
+	if err := h.validate.Struct(input); err != nil {
+		httpx.WriteError(w, &apperror.AppError{
+			Code:    apperror.Validation,
+			Message: "register client failed",
+			Cause:   err,
+		})
+		return
+	}
+
+	client, err := h.service.RegisterClient(r.Context(), input)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+
+	if err := httpx.WriteJSON(w, http.StatusCreated, client); err != nil {
+		slog.Error("send registration response", "error", err)
 	}
 }
 

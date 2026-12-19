@@ -8,12 +8,14 @@ import (
 
 	"github.com/Marvin348/internal/security"
 	"github.com/Marvin348/internal/session"
+	"github.com/Marvin348/trest/packages/platform/apperror"
 	"github.com/ory/fosite"
 )
 
 type Service struct {
 	sessionService *session.Service
 	oauth          fosite.OAuth2Provider
+	hasher         fosite.Hasher
 	pendingRepo    *PendingRepository
 	repo           *Repository
 }
@@ -21,14 +23,81 @@ type Service struct {
 func NewService(oauth fosite.OAuth2Provider,
 	sessionService *session.Service,
 	pendingRepo *PendingRepository,
-	repo *Repository,
+	repo *Repository, hasher fosite.Hasher,
 ) *Service {
 	return &Service{
 		oauth:          oauth,
+		hasher:         hasher,
 		sessionService: sessionService,
 		pendingRepo:    pendingRepo,
 		repo:           repo,
 	}
+}
+
+var allowedScopes = map[string]struct{}{
+	"projects:read":      {},
+	"projects:write":     {},
+	"applications:read":  {},
+	"applications:write": {},
+	"deployments:read":   {},
+	"deployments:write":  {},
+	"offline_access":     {},
+}
+
+func (s *Service) RegisterClient(ctx context.Context,
+	input RegisterClientInput) (*RegisterClientResponse, error) {
+	for _, scope := range input.Scopes {
+		if _, existing := allowedScopes[scope]; !existing {
+			return nil, &apperror.AppError{
+				Code:    apperror.Validation,
+				Message: "Unsupported scope: " + scope,
+			}
+		}
+	}
+
+	params := CreateClientParams{
+		Name:          input.Name,
+		IsPublic:      *input.IsPublic,
+		RedirectURIs:  input.RedirectURIs,
+		Scopes:        input.Scopes,
+		GrantTypes:    []string{"authorization_code", "refresh_token"},
+		ResponseTypes: []string{"code"},
+	}
+
+	var clientSecret *string
+
+	if !params.IsPublic {
+		secret, err := generateClientSecret()
+		if err != nil {
+			return nil, err
+		}
+
+		hash, err := s.hasher.Hash(ctx, []byte(secret))
+		if err != nil {
+			return nil, fmt.Errorf("hash client secret: %w", err)
+		}
+
+		secretHash := string(hash)
+		params.SecretHash = &secretHash
+		clientSecret = &secret
+	}
+
+	client, err := s.repo.Save(ctx, params)
+	if err != nil {
+		return nil, fmt.Errorf("save oath client: %w", err)
+	}
+
+	return &RegisterClientResponse{
+		ClientID:      client.ID,
+		ClientSecret:  clientSecret,
+		Name:          client.Name,
+		IsPublic:      client.IsPublic,
+		RedirectURIs:  client.RedirectURIs,
+		Scopes:        client.Scopes,
+		GrantTypes:    client.GrantTypes,
+		ResponseTypes: client.ResponseTypes,
+		CreatedAt:     client.CreatedAt,
+	}, nil
 }
 
 func (s *Service) Authorize(ctx context.Context,

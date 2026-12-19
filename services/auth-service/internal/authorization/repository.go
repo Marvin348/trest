@@ -51,3 +51,48 @@ func (r *Repository) GetByID(
 
 	return &client, nil
 }
+
+func (r *Repository) Save(ctx context.Context,
+	params CreateClientParams) (*Client, error) {
+	const query = `
+		INSERT INTO oauth_clients (
+			name,
+    		is_public,
+    		secret_hash,
+    		redirect_uris,
+    		scopes,
+    		grant_types,
+    		response_types)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		RETURNING id, name, secret_hash, 
+			redirect_uris, scopes, grant_types, response_types, is_public, created_at
+	`
+
+	var client Client
+
+	err := r.db.QueryRow(ctx, query,
+		params.Name,
+		params.IsPublic,
+		params.SecretHash,
+		params.RedirectURIs,
+		params.Scopes,
+		params.GrantTypes,
+		params.ResponseTypes,
+	).Scan(
+		&client.ID,
+		&client.Name,
+		&client.SecretHash,
+		&client.RedirectURIs,
+		&client.Scopes,
+		&client.GrantTypes,
+		&client.ResponseTypes,
+		&client.IsPublic,
+		&client.CreatedAt,
+	)
+
+	if err != nil {
+		return nil, fmt.Errorf("insert oauth client: %w", err)
+	}
+
+	return &client, nil
+}

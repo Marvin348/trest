@@ -46,22 +46,77 @@ var allowedScopes = map[string]struct{}{
 
 func (s *Service) RegisterClient(ctx context.Context,
 	input RegisterClientInput) (*RegisterClientResponse, error) {
-	for _, scope := range input.Scopes {
-		if _, existing := allowedScopes[scope]; !existing {
-			return nil, &apperror.AppError{
-				Code:    apperror.Validation,
-				Message: "Unsupported scope: " + scope,
-			}
+	if input.IsPublic == nil {
+		return nil, &apperror.AppError{
+			Code:    apperror.Validation,
+			Message: "is_public is required",
 		}
 	}
 
-	params := CreateClientParams{
-		Name:          input.Name,
-		IsPublic:      *input.IsPublic,
-		RedirectURIs:  input.RedirectURIs,
-		Scopes:        input.Scopes,
-		GrantTypes:    []string{"authorization_code", "refresh_token"},
-		ResponseTypes: []string{"code"},
+	var params CreateClientParams
+
+	switch input.ClientType {
+	case ClientTypeOAuth:
+		if len(input.Scopes) == 0 {
+			return nil, &apperror.AppError{
+				Code:    apperror.Validation,
+				Message: "OAuth clients require at least one scope",
+			}
+		}
+		if len(input.RedirectURIs) == 0 {
+			return nil, &apperror.AppError{
+				Code:    apperror.Validation,
+				Message: "OAuth clients require at least one redirect URI",
+			}
+		}
+		for _, scope := range input.Scopes {
+			if _, allowed := allowedScopes[scope]; !allowed {
+				return nil, &apperror.AppError{
+					Code:    apperror.Validation,
+					Message: "Unsupported scope: " + scope,
+				}
+			}
+		}
+
+		params = CreateClientParams{
+			Name:          input.Name,
+			IsPublic:      *input.IsPublic,
+			RedirectURIs:  input.RedirectURIs,
+			Scopes:        input.Scopes,
+			GrantTypes:    []string{"authorization_code", "refresh_token"},
+			ResponseTypes: []string{"code"},
+			ClientType:    "oauth",
+		}
+
+	case ClientTypeIntrospection:
+		if *input.IsPublic {
+			return nil, &apperror.AppError{
+				Code:    apperror.Validation,
+				Message: "Introspection clients must be confidential",
+			}
+		}
+		if len(input.Scopes) > 0 || len(input.RedirectURIs) > 0 {
+			return nil, &apperror.AppError{
+				Code:    apperror.Validation,
+				Message: "Introspection clients cannot have scopes or redirect URIs",
+			}
+		}
+
+		params = CreateClientParams{
+			Name:          input.Name,
+			IsPublic:      false,
+			RedirectURIs:  []string{},
+			Scopes:        []string{},
+			GrantTypes:    []string{},
+			ResponseTypes: []string{},
+			ClientType:    "introspection",
+		}
+
+	default:
+		return nil, &apperror.AppError{
+			Code:    apperror.Validation,
+			Message: "Unsupported client type",
+		}
 	}
 
 	var clientSecret *string
@@ -97,6 +152,7 @@ func (s *Service) RegisterClient(ctx context.Context,
 		GrantTypes:    client.GrantTypes,
 		ResponseTypes: client.ResponseTypes,
 		CreatedAt:     client.CreatedAt,
+		ClientType:    client.ClientType,
 	}, nil
 }
 

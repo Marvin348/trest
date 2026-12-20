@@ -4,9 +4,10 @@ import "time"
 
 type RegisterClientInput struct {
 	Name         string   `json:"name" validate:"required,min=2,max=100"`
-	IsPublic     *bool    `json:"is_public"`
+	IsPublic     *bool    `json:"is_public" validate:"required"`
 	RedirectURIs []string `json:"redirect_uris" validate:"unique,dive,required,oauth_redirect_uri"`
-	Scopes       []string `json:"scopes" validate:"required,min=1,unique,dive,oneof=openid profile email projects:read projects:write"`
+	Scopes       []string `json:"scopes" validate:"unique,dive,oneof=openid profile email projects:read projects:write"`
+	ClientType   string   `json:"client_type" validate:"required,oneof=oauth introspection"`
 }
 
 type CreateClientParams struct {
@@ -17,6 +18,7 @@ type CreateClientParams struct {
 	Scopes        []string
 	GrantTypes    []string
 	ResponseTypes []string
+	ClientType    string
 }
 
 type RegisterClientResponse struct {
@@ -28,5 +30,6 @@ type RegisterClientResponse struct {
 	Scopes        []string  `json:"scopes"`
 	GrantTypes    []string  `json:"grant_types"`
 	ResponseTypes []string  `json:"response_types"`
+	ClientType    string    `json:"client_type"`
 	CreatedAt     time.Time `json:"created_at"`
 }

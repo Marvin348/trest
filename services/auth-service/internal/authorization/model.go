@@ -15,8 +15,14 @@ type Client struct {
 	GrantTypes    []string
 	ResponseTypes []string
 	IsPublic      bool
+	ClientType    string
 	CreatedAt     time.Time
 }
+
+const (
+	ClientTypeOAuth         = "oauth"
+	ClientTypeIntrospection = "introspection"
+)
 
 type AuthorizeCodeSession struct {
 	Request fosite.Requester `json:"request"`

@@ -28,6 +28,7 @@ func TestRegisterPublicClient(t *testing.T) {
 	var response authorization.RegisterClientResponse
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &response))
 	require.NotEmpty(t, response.ClientID)
+	require.Equal(t, "oauth", response.ClientType)
 	require.Equal(t, body["name"], response.Name)
 	require.True(t, response.IsPublic)
 	require.Nil(t, response.ClientSecret)
@@ -57,6 +58,7 @@ func TestRegisterConfidentialClient(t *testing.T) {
 	var response authorization.RegisterClientResponse
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &response))
 	require.NotEmpty(t, response.ClientID)
+	require.Equal(t, "oauth", response.ClientType)
 	require.Equal(t, body["name"], response.Name)
 	require.False(t, response.IsPublic)
 	require.NotEmpty(t, response.ClientSecret)
@@ -75,17 +77,76 @@ func TestRegisterConfidentialClient(t *testing.T) {
 	require.Equal(t, response.Scopes, saved.Scopes)
 }
 
-func TestRegisterClietInvalidScopes(t *testing.T) {
+func TestRegisterIntrospectionClient(t *testing.T) {
+	router := newRegisterClientTestRouter(t)
+
+	rec := registerClient(t, router, testClientAdminToken, introspectionClientBody())
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+
+	var response authorization.RegisterClientResponse
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &response))
+	require.NotEmpty(t, response.ClientID)
+	require.Equal(t, "introspection", response.ClientType)
+	require.False(t, response.IsPublic)
+	require.NotEmpty(t, response.ClientSecret)
+	require.Empty(t, response.Scopes)
+	require.Empty(t, response.RedirectURIs)
+	require.Empty(t, response.GrantTypes)
+	require.Empty(t, response.ResponseTypes)
+
+	saved, err := authorization.NewRepository(testDB).GetByID(t.Context(), response.ClientID)
+	require.NoError(t, err)
+	require.Equal(t, "introspection", saved.ClientType)
+	require.NotNil(t, saved.SecretHash)
+}
+
+func TestRegisterIntrospectionClientRejectsInvalidFields(t *testing.T) {
+	for _, tc := range []struct {
+		field   string
+		value   any
+		message string
+	}{
+		{"is_public", true, "Introspection clients must be confidential"},
+		{"scopes", []string{"projects:read"}, "Introspection clients cannot have scopes or redirect URIs"},
+		{"redirect_uris", []string{"https://client.example/callback"}, "Introspection clients cannot have scopes or redirect URIs"},
+	} {
+		t.Run(tc.field, func(t *testing.T) {
+			router := newRegisterClientTestRouter(t)
+			body := introspectionClientBody()
+			body[tc.field] = tc.value
+
+			rec := registerClient(t, router, testClientAdminToken, body)
+			assertRegisterClientValidationError(t, rec, tc.message)
+		})
+	}
+}
+
+func TestRegisterClientRejectsMissingFields(t *testing.T) {
+	for _, tc := range []struct {
+		field   string
+		message string
+	}{
+		{"is_public", "register client failed"},
+		{"scopes", "OAuth clients require at least one scope"},
+		{"redirect_uris", "OAuth clients require at least one redirect URI"},
+	} {
+		t.Run(tc.field, func(t *testing.T) {
+			router := newRegisterClientTestRouter(t)
+			body := registerClientBody(false, []string{"projects:read"})
+			delete(body, tc.field)
+
+			rec := registerClient(t, router, testClientAdminToken, body)
+			assertRegisterClientValidationError(t, rec, tc.message)
+		})
+	}
+}
+
+func TestRegisterClientInvalidScopes(t *testing.T) {
 	router := newRegisterClientTestRouter(t)
 	body := registerClientBody(false, []string{"wrong-scope:read"})
 
 	rec := registerClient(t, router, testClientAdminToken, body)
-	require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
-
-	var count int
-	err := testDB.QueryRow(t.Context(), "SELECT COUNT(*) FROM oauth_clients").Scan(&count)
-	require.NoError(t, err)
-	require.Zero(t, count)
+	assertRegisterClientValidationError(t, rec, "register client failed")
 }
 
 func TestRegisterClientWrongAdminToken(t *testing.T) {
@@ -95,11 +156,7 @@ func TestRegisterClientWrongAdminToken(t *testing.T) {
 	rec := registerClient(t, router, "wrong-token", body)
 	require.Equal(t, http.StatusUnauthorized, rec.Code, rec.Body.String())
 	require.Contains(t, rec.Body.String(), "invalid or missing admin registration token")
-
-	var count int
-	err := testDB.QueryRow(t.Context(), "SELECT COUNT(*) FROM oauth_clients").Scan(&count)
-	require.NoError(t, err)
-	require.Zero(t, count)
+	assertNoRegisteredClients(t)
 }
 
 func TestRegisterClientInvalidBody(t *testing.T) {
@@ -108,12 +165,28 @@ func TestRegisterClientInvalidBody(t *testing.T) {
 	body["is_public"] = "false"
 
 	rec := registerClient(t, router, testClientAdminToken, body)
+	assertRegisterClientValidationError(t, rec, "Invalid JSON body")
+}
+
+func assertRegisterClientValidationError(t *testing.T, rec *httptest.ResponseRecorder, message string) {
+	t.Helper()
+
 	require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
 
 	var response httpx.ErrorResponse
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &response))
 	require.Equal(t, "VALIDATION_ERROR", response.Error.Code)
-	require.Equal(t, "Invalid JSON body", response.Error.Message)
+	require.Equal(t, message, response.Error.Message)
+	assertNoRegisteredClients(t)
+}
+
+func assertNoRegisteredClients(t *testing.T) {
+	t.Helper()
+
+	var count int
+	err := testDB.QueryRow(t.Context(), "SELECT COUNT(*) FROM oauth_clients").Scan(&count)
+	require.NoError(t, err)
+	require.Zero(t, count)
 }
 
 func newRegisterClientTestRouter(t *testing.T) http.Handler {
@@ -128,9 +201,18 @@ func newRegisterClientTestRouter(t *testing.T) http.Handler {
 func registerClientBody(isPublic bool, scopes []string) map[string]any {
 	return map[string]any{
 		"name":          "Test OAuth Client",
+		"client_type":   "oauth",
 		"is_public":     isPublic,
 		"redirect_uris": []string{"https://client.example/callback"},
 		"scopes":        scopes,
+	}
+}
+
+func introspectionClientBody() map[string]any {
+	return map[string]any{
+		"name":        "Test Introspection Client",
+		"client_type": "introspection",
+		"is_public":   false,
 	}
 }
 

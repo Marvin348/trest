@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"mime"
 	"net/http"
 	"net/url"
 
@@ -320,4 +321,43 @@ func (h *Handler) GetConsent(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(details)
+}
+
+func (h *Handler) Introspect(w http.ResponseWriter, r *http.Request) {
+	ctx := withClientType(r.Context(), ClientTypeIntrospection)
+
+	clientID, clientSecret, ok := r.BasicAuth()
+
+	if !ok || clientID == "" || clientSecret == "" {
+		h.oauth.WriteIntrospectionError(ctx, w, fosite.ErrRequestUnauthorized)
+		return
+	}
+
+	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || mediaType != "application/x-www-form-urlencoded" {
+		h.oauth.WriteIntrospectionError(ctx, w, fosite.ErrInvalidRequest)
+		return
+	}
+
+	if err := r.ParseForm(); err != nil {
+		h.oauth.WriteIntrospectionError(ctx, w, fosite.ErrInvalidRequest)
+		return
+	}
+
+	if r.Form.Has("access_token") {
+		h.oauth.WriteIntrospectionError(ctx, w, fosite.ErrRequestUnauthorized)
+		return
+	}
+
+	resp, err := h.oauth.NewIntrospectionRequest(
+		ctx,
+		r,
+		&fosite.DefaultSession{},
+	)
+	if err != nil {
+		h.oauth.WriteIntrospectionError(ctx, w, err)
+		return
+	}
+
+	h.oauth.WriteIntrospectionResponse(ctx, w, resp)
 }

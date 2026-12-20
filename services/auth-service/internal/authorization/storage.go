@@ -34,6 +34,15 @@ func (s *Storage) GetClient(ctx context.Context,
 		return nil, err
 	}
 
+	expectedType, ok := ctx.Value(clientTypeContextKey{}).(string)
+	if !ok {
+		expectedType = ClientTypeOAuth
+	}
+
+	if client.ClientType != expectedType {
+		return nil, fosite.ErrNotFound
+	}
+
 	var secret []byte
 	if client.SecretHash != nil {
 		secret = []byte(*client.SecretHash)

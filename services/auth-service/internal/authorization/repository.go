@@ -23,7 +23,7 @@ func (r *Repository) GetByID(
 ) (*Client, error) {
 	const query = `
 		SELECT id, name, secret_hash, redirect_uris, scopes,
-			grant_types, response_types, is_public, created_at
+			grant_types, response_types, is_public, created_at, client_types
 		FROM oauth_clients
 		WHERE id = $1
 	`
@@ -40,6 +40,7 @@ func (r *Repository) GetByID(
 		&client.ResponseTypes,
 		&client.IsPublic,
 		&client.CreatedAt,
+		&client.ClientType,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -57,15 +58,17 @@ func (r *Repository) Save(ctx context.Context,
 	const query = `
 		INSERT INTO oauth_clients (
 			name,
-    		is_public,
-    		secret_hash,
-    		redirect_uris,
-    		scopes,
-    		grant_types,
-    		response_types)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
-		RETURNING id, name, secret_hash, 
-			redirect_uris, scopes, grant_types, response_types, is_public, created_at
+			is_public,
+			secret_hash,
+			redirect_uris,
+			scopes,
+			grant_types,
+			response_types,
+			client_types
+		)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		RETURNING id, name, secret_hash, redirect_uris, scopes,
+			grant_types, response_types, is_public, created_at, client_types
 	`
 
 	var client Client
@@ -78,6 +81,7 @@ func (r *Repository) Save(ctx context.Context,
 		params.Scopes,
 		params.GrantTypes,
 		params.ResponseTypes,
+		params.ClientType,
 	).Scan(
 		&client.ID,
 		&client.Name,
@@ -88,6 +92,7 @@ func (r *Repository) Save(ctx context.Context,
 		&client.ResponseTypes,
 		&client.IsPublic,
 		&client.CreatedAt,
+		&client.ClientType,
 	)
 
 	if err != nil {

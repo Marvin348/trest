@@ -1,8 +1,12 @@
 package deployment
 
-import "net/http"
+import (
+	"net/http"
+
+	"example.com/trest/services/project-service/internal/middleware"
+)
 
 func RegisterRoutes(mux *http.ServeMux, h *Handler) {
-	mux.HandleFunc("POST /applications/{applicationId}/deploy", h.Deploy)
-	mux.HandleFunc("GET /applications/{applicationId}/deployments", h.ListDeployments)
+	middleware.RegisterProtected(mux, "POST /applications/{applicationId}/deploy", "deployments:write", h.Deploy)
+	middleware.RegisterProtected(mux, "GET /applications/{applicationId}/deployments", "deployments:read", h.ListDeployments)
 }

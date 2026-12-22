@@ -19,21 +19,24 @@ func NewRepository(db *pgxpool.Pool) *Repository {
 	return &Repository{db: db}
 }
 
-func (r *Repository) Create(ctx context.Context, data CreateApplicationData) (Application, error) {
-
+func (r *Repository) Create(ctx context.Context, ownerID uuid.UUID, data CreateApplicationData) (Application, error) {
 	const query = `
 		INSERT INTO applications (
-			project_id, plan_id, name, image, container_port, cpu_request_m, cpu_limit_m, 
+			project_id, plan_id, name, image, container_port, cpu_request_m, cpu_limit_m,
 			memory_request_mi, memory_limit_mi, replicas
 		)
-		VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-		RETURNING id, project_id, plan_id, name, image, container_port, cpu_request_m, cpu_limit_m, 
+		SELECT p.id, $3, $4, $5, $6, $7, $8, $9, $10, $11
+		FROM projects p
+		WHERE p.id = $1 AND p.owner_id = $2
+		RETURNING id, project_id, plan_id, name, image, container_port, cpu_request_m, cpu_limit_m,
 		          memory_request_mi, memory_limit_mi, replicas, created_at, updated_at
-		`
+	`
 
 	var application Application
 
-	err := r.db.QueryRow(ctx, query, data.ProjectID,
+	err := r.db.QueryRow(ctx, query,
+		data.ProjectID,
+		ownerID,
 		data.PlanID,
 		data.Name,
 		data.Image,
@@ -42,7 +45,8 @@ func (r *Repository) Create(ctx context.Context, data CreateApplicationData) (Ap
 		data.CPULimitM,
 		data.MemoryRequestMi,
 		data.MemoryLimitMi,
-		data.Replicas).Scan(
+		data.Replicas,
+	).Scan(
 		&application.ID,
 		&application.ProjectID,
 		&application.PlanID,
@@ -59,6 +63,10 @@ func (r *Repository) Create(ctx context.Context, data CreateApplicationData) (Ap
 	)
 
 	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Application{}, ErrProjectNotFound
+		}
+
 		var pgErr *pgconn.PgError
 
 		if errors.As(err, &pgErr) {
@@ -83,21 +91,21 @@ func (r *Repository) Create(ctx context.Context, data CreateApplicationData) (Ap
 	return application, nil
 }
 
-func (r *Repository) FindDeployConfigByID(
+func (r *Repository) FindOwnedDeployConfigByID(
 	ctx context.Context,
-	id uuid.UUID,
+	id, ownerID uuid.UUID,
 ) (ApplicationDeployConfig, error) {
-
 	const query = `
-		SELECT id, project_id, image, replicas, cpu_request_m, cpu_limit_m,
-			   memory_request_mi, memory_limit_mi, container_port
-		FROM applications
-		WHERE id = $1
+		SELECT a.id, a.project_id, a.image, a.replicas, a.cpu_request_m, a.cpu_limit_m,
+		       a.memory_request_mi, a.memory_limit_mi, a.container_port
+		FROM applications a
+		JOIN projects p ON p.id = a.project_id
+		WHERE a.id = $1 AND p.owner_id = $2
 	`
 
 	var app ApplicationDeployConfig
 
-	err := r.db.QueryRow(ctx, query, id).Scan(
+	err := r.db.QueryRow(ctx, query, id, ownerID).Scan(
 		&app.ID,
 		&app.ProjectID,
 		&app.Image,
@@ -123,18 +131,18 @@ func (r *Repository) FindDeployConfigByID(
 	return app, nil
 }
 
-func (r *Repository) ExistsByID(ctx context.Context,
-	id uuid.UUID) (bool, error) {
+func (r *Repository) ExistsOwnedByID(ctx context.Context, id, ownerID uuid.UUID) (bool, error) {
 	const query = `
 		SELECT EXISTS (
-				SELECT 1
-				FROM applications
-				WHERE id = $1
+			SELECT 1
+			FROM applications a
+			JOIN projects p ON p.id = a.project_id
+			WHERE a.id = $1 AND p.owner_id = $2
 		)
-		`
+	`
 
 	var exists bool
-	err := r.db.QueryRow(ctx, query, id).Scan(&exists)
+	err := r.db.QueryRow(ctx, query, id, ownerID).Scan(&exists)
 	if err != nil {
 		return false, err
 	}

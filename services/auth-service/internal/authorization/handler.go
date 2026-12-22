@@ -359,5 +359,12 @@ func (h *Handler) Introspect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if resp.IsActive() && resp.GetTokenUse() != fosite.AccessToken {
+		h.oauth.WriteIntrospectionResponse(ctx, w,
+			&fosite.IntrospectionResponse{Active: false},
+		)
+		return
+	}
+
 	h.oauth.WriteIntrospectionResponse(ctx, w, resp)
 }

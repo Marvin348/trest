@@ -3,6 +3,7 @@ package testutil
 import (
 	"context"
 	"testing"
+	"uuid"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
@@ -43,6 +44,7 @@ func CreateTestPlan(t *testing.T, pool *pgxpool.Pool) string {
 func CreateTestProject(
 	t *testing.T,
 	pool *pgxpool.Pool,
+	ownerID uuid.UUID,
 ) string {
 	t.Helper()
 
@@ -50,10 +52,11 @@ func CreateTestProject(
 
 	err := pool.QueryRow(
 		context.Background(),
-		`INSERT INTO projects (name)
-         VALUES ($1)
+		`INSERT INTO projects (name, owner_id)
+         VALUES ($1, $2)
          RETURNING id`,
 		"Test Project",
+		ownerID,
 	).Scan(&id)
 
 	require.NoError(t, err)

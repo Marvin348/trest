@@ -1,7 +1,11 @@
 package application
 
-import "net/http"
+import (
+	"net/http"
+
+	"example.com/trest/services/project-service/internal/middleware"
+)
 
 func RegisterRoutes(mux *http.ServeMux, h *Handler) {
-	mux.HandleFunc("POST /projects/{projectId}/applications", h.Create)
+	middleware.RegisterProtected(mux, "POST /projects/{projectId}/applications", "applications:write", h.Create)
 }

@@ -9,6 +9,7 @@ import (
 
 	"errors"
 
+	"example.com/trest/services/project-service/internal/auth"
 	"example.com/trest/services/project-service/internal/platform/deploymentgrpc"
 	"example.com/trest/services/project-service/internal/platform/monitoring"
 	"example.com/trest/services/project-service/internal/platform/postgres"
@@ -33,12 +34,23 @@ func Run() error {
 	}
 	defer pool.Close()
 
-	mux := http.NewServeMux()
+	authserviceURL := os.Getenv("AUTH_SERVICE_URL")
+	if authserviceURL == "" {
+		return fmt.Errorf("AUTH_SERVICE_URL is missing")
 
-	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("OK"))
-	})
+	}
+	introspectionClientID := os.Getenv("INTROSPECTION_CLIENT_ID")
+	if introspectionClientID == "" {
+		return fmt.Errorf("INTROSPECTION_CLIENT_ID is missing")
+
+	}
+	introspectClientSecret := os.Getenv("INTROSPECTION_CLIENT_SECRET")
+	if introspectClientSecret == "" {
+		return fmt.Errorf("INTROSPECTION_CLIENT_SECRET is missing")
+
+	}
+
+	introspectionClient := auth.New(authserviceURL, introspectionClientID, introspectClientSecret)
 
 	client, conn, err := deploymentgrpc.NewClient("deployment-grpc:50051")
 	if err != nil {
@@ -46,10 +58,10 @@ func Run() error {
 	}
 	defer conn.Close()
 
-	RegisterRoutes(mux, Dependencies{
+	mux := NewRouter(Dependencies{
 		DB:               pool,
 		DeploymentClient: client,
-	})
+	}, introspectionClient)
 
 	slog.Info("Project Service starting", "port", 8080)
 

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"uuid"
 
+	"example.com/trest/services/project-service/internal/auth"
 	"github.com/Marvin348/trest/packages/platform/apperror"
 	"github.com/Marvin348/trest/packages/platform/httpx"
 	"github.com/go-playground/validator/v10"
@@ -25,6 +26,11 @@ func NewHandler(service *Service) *Handler {
 }
 
 func (h *Handler) Deploy(w http.ResponseWriter, r *http.Request) {
+	userID, ok := auth.RequireUserID(w, r)
+	if !ok {
+		return
+	}
+
 	applicationID, err := uuid.Parse(r.PathValue("applicationId"))
 	if err != nil || applicationID == uuid.Nil() {
 		httpx.WriteError(w, &apperror.AppError{
@@ -45,7 +51,7 @@ func (h *Handler) Deploy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	res, err := h.service.Deploy(r.Context(), applicationID, requestID)
+	res, err := h.service.Deploy(r.Context(), userID, applicationID, requestID)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
@@ -57,6 +63,11 @@ func (h *Handler) Deploy(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) ListDeployments(w http.ResponseWriter, r *http.Request) {
+	userID, ok := auth.RequireUserID(w, r)
+	if !ok {
+		return
+	}
+
 	applicationID, err := uuid.Parse(r.PathValue("applicationId"))
 	if err != nil || applicationID == uuid.Nil() {
 		httpx.WriteError(w, &apperror.AppError{
@@ -67,8 +78,7 @@ func (h *Handler) ListDeployments(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	listDeployments, err := h.service.ListDeployments(
-		r.Context(), applicationID)
+	listDeployments, err := h.service.ListDeployments(r.Context(), userID, applicationID)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return

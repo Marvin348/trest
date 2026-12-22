@@ -3,6 +3,7 @@ package project
 import (
 	"context"
 	"fmt"
+	"uuid"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -15,14 +16,15 @@ func NewRepository(db *pgxpool.Pool) *Repository {
 	return &Repository{db: db}
 }
 
-func (r *Repository) Create(ctx context.Context, name string) (Project, error) {
+func (r *Repository) Create(ctx context.Context, ownerID uuid.UUID, name string) (Project, error) {
 	var project Project
 
 	err := r.db.QueryRow(ctx,
-		`INSERT INTO projects (name)
-	     VALUES ($1)
+		`INSERT INTO projects (name, owner_id)
+	     VALUES ($1, $2)
 	     RETURNING id, name, created_at, updated_at`,
 		name,
+		ownerID,
 	).Scan(
 		&project.ID,
 		&project.Name,
@@ -35,17 +37,4 @@ func (r *Repository) Create(ctx context.Context, name string) (Project, error) {
 	}
 
 	return project, nil
-}
-
-func (r *Repository) ExistsById(ctx context.Context, id string) (bool, error) {
-	var exists bool
-
-	err := r.db.QueryRow(ctx, 
-	`SELECT EXISTS(SELECT 1 FROM projects WHERE id = $1)`, id).Scan(&exists)
-
-	if err != nil {
-		return false, err
-	}
-
-	return exists, nil
 }

@@ -46,6 +46,19 @@ func TestIntrospectUnknownToken(t *testing.T) {
 	require.JSONEq(t, `{"active":false}`, rec.Body.String())
 }
 
+func TestIntrospectRejectsRefreshToken(t *testing.T) {
+	router, redisClient := newIntrospectionTestRouter(t)
+	clientID, clientSecret := registerClientCredentials(t, router, introspectionClientBody())
+	client, flow, sessionCookie := prepareConsent(t, router, redisClient)
+	code := approveConsent(t, router, flow, sessionCookie)
+	tokens := exchangeAuthorizationCode(t, router, client, code, flow.CodeVerifier)
+	require.NotEmpty(t, tokens.RefreshToken)
+
+	rec := introspectToken(router, clientID, clientSecret, tokens.RefreshToken)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.JSONEq(t, `{"active":false}`, rec.Body.String())
+}
+
 func TestIntrospectRejectsInvalidClientCredentials(t *testing.T) {
 	router, redisClient := newIntrospectionTestRouter(t)
 	clientID, _ := registerClientCredentials(t, router, introspectionClientBody())

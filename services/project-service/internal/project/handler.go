@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 
+	"example.com/trest/services/project-service/internal/auth"
 	"github.com/Marvin348/trest/packages/platform/apperror"
 	"github.com/Marvin348/trest/packages/platform/httpx"
 	"github.com/go-playground/validator/v10"
@@ -25,6 +26,11 @@ func NewHandler(service *Service) *Handler {
 }
 
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
+	userID, ok := auth.RequireUserID(w, r)
+	if !ok {
+		return
+	}
+
 	var input CreateProjectRequest
 
 	err := json.NewDecoder(r.Body).Decode(&input)
@@ -49,7 +55,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	project, err := h.service.Create(r.Context(), input.Name)
+	project, err := h.service.Create(r.Context(), userID, input.Name)
 
 	if err != nil {
 		httpx.WriteError(w, err)

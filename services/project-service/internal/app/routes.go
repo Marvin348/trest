@@ -5,7 +5,9 @@ import (
 
 	deploymentv1 "example.com/trest/contracts/deployment/v1"
 	"example.com/trest/services/project-service/internal/application"
+	"example.com/trest/services/project-service/internal/auth"
 	"example.com/trest/services/project-service/internal/deployment"
+	"example.com/trest/services/project-service/internal/middleware"
 	"example.com/trest/services/project-service/internal/plan"
 	"example.com/trest/services/project-service/internal/project"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -15,6 +17,22 @@ import (
 type Dependencies struct {
 	DB               *pgxpool.Pool
 	DeploymentClient deploymentv1.DeploymentServiceClient
+}
+
+func NewRouter(deps Dependencies, client *auth.Client) *http.ServeMux {
+	mux := http.NewServeMux()
+	protectedMux := http.NewServeMux()
+
+	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("OK"))
+	})
+
+	RegisterRoutes(protectedMux, deps)
+
+	mux.Handle("/", middleware.RequireAuth(client)(protectedMux))
+
+	return mux
 }
 
 func RegisterRoutes(mux *http.ServeMux, deps Dependencies) {
@@ -35,10 +53,9 @@ func registerProjectRoutes(mux *http.ServeMux, pool *pgxpool.Pool) {
 
 func registerApplicationRoutes(mux *http.ServeMux, pool *pgxpool.Pool) {
 	repo := application.NewRepository(pool)
-	projectRepo := project.NewRepository(pool)
 	planRepo := plan.NewRepository(pool)
 
-	service := application.NewService(repo, projectRepo, planRepo)
+	service := application.NewService(repo, planRepo)
 	handler := application.NewHandler(service)
 
 	application.RegisterRoutes(mux, handler)

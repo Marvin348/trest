@@ -4,28 +4,25 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"uuid"
 
 	"example.com/trest/services/project-service/internal/plan"
-	"example.com/trest/services/project-service/internal/project"
 	"github.com/Marvin348/trest/packages/platform/apperror"
 )
 
 type Service struct {
-	repo        *Repository
-	projectRepo *project.Repository
-	planRepo    *plan.Repository
+	repo     *Repository
+	planRepo *plan.Repository
 }
 
-func NewService(repo *Repository, projectRepo *project.Repository,
-	planRepo *plan.Repository) *Service {
+func NewService(repo *Repository, planRepo *plan.Repository) *Service {
 	return &Service{
-		repo:        repo,
-		projectRepo: projectRepo,
-		planRepo:    planRepo,
+		repo:     repo,
+		planRepo: planRepo,
 	}
 }
 
-func (s *Service) Create(ctx context.Context, params CreateApplicationParams) (Application, error) {
+func (s *Service) Create(ctx context.Context, ownerID uuid.UUID, params CreateApplicationParams) (Application, error) {
 	planData, err := s.planRepo.GetByID(ctx, params.PlanID)
 	if errors.Is(err, plan.ErrNotFound) {
 		return Application{}, &apperror.AppError{
@@ -50,7 +47,7 @@ func (s *Service) Create(ctx context.Context, params CreateApplicationParams) (A
 		MemoryLimitMi:   planData.MemoryLimitMi,
 	}
 
-	application, err := s.repo.Create(ctx, data)
+	application, err := s.repo.Create(ctx, ownerID, data)
 
 	if err != nil {
 		switch {

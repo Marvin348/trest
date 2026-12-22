@@ -21,14 +21,14 @@ type Service struct {
 }
 
 type applicationRepository interface {
-	FindDeployConfigByID(
+	FindOwnedDeployConfigByID(
 		ctx context.Context,
-		id uuid.UUID,
+		id, ownerID uuid.UUID,
 	) (application.ApplicationDeployConfig, error)
 
-	ExistsByID(
+	ExistsOwnedByID(
 		ctx context.Context,
-		id uuid.UUID,
+		id, ownerID uuid.UUID,
 	) (bool, error)
 }
 
@@ -40,10 +40,9 @@ func NewService(applicationRepo applicationRepository,
 }
 
 func (s *Service) Deploy(ctx context.Context,
-	applicationID uuid.UUID,
-	requestID uuid.UUID) (*deploymentv1.CreateDeploymentResponse, error) {
+	ownerID, applicationID, requestID uuid.UUID) (*deploymentv1.CreateDeploymentResponse, error) {
 
-	appConfig, err := s.applicationRepo.FindDeployConfigByID(ctx, applicationID)
+	appConfig, err := s.applicationRepo.FindOwnedDeployConfigByID(ctx, applicationID, ownerID)
 	if errors.Is(err, application.ErrNotFound) {
 		return nil,
 			&apperror.AppError{
@@ -97,8 +96,8 @@ func (s *Service) Deploy(ctx context.Context,
 }
 
 func (s *Service) ListDeployments(ctx context.Context,
-	applicationID uuid.UUID) ([]DeploymentDetails, error) {
-	exists, err := s.applicationRepo.ExistsByID(ctx, applicationID)
+	ownerID, applicationID uuid.UUID) ([]DeploymentDetails, error) {
+	exists, err := s.applicationRepo.ExistsOwnedByID(ctx, applicationID, ownerID)
 	if err != nil {
 		return nil, fmt.Errorf("check application existence (%s): %w",
 			applicationID, err)

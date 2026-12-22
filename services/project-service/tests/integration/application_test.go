@@ -9,12 +9,15 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"uuid"
 
 	"github.com/stretchr/testify/require"
 
 	"example.com/trest/services/project-service/internal/app"
 	"example.com/trest/services/project-service/internal/testutil"
 )
+
+var testOwnerID = uuid.New()
 
 type createApplicationResponse struct {
 	ID              string    `json:"id"`
@@ -42,9 +45,9 @@ type errorResponse struct {
 func TestCreateApplication(t *testing.T) {
 	testutil.ResetDB(t, testDB)
 
-	projectID := testutil.CreateTestProject(t, testDB)
+	projectID := testutil.CreateTestProject(t, testDB, testOwnerID)
 	planID := testutil.CreateTestPlan(t, testDB)
-	mux := newTestRouter()
+	mux := newAuthenticatedTestRouter(t)
 
 	rec := createApplicationRequest(t, mux, projectID, map[string]any{
 		"name":           "Backend",
@@ -103,9 +106,9 @@ func TestCreateApplication(t *testing.T) {
 func TestCreateApplicationConflict(t *testing.T) {
 	testutil.ResetDB(t, testDB)
 
-	projectID := testutil.CreateTestProject(t, testDB)
+	projectID := testutil.CreateTestProject(t, testDB, testOwnerID)
 	planID := testutil.CreateTestPlan(t, testDB)
-	mux := newTestRouter()
+	mux := newAuthenticatedTestRouter(t)
 	body := validApplicationBody(planID)
 
 	first := createApplicationRequest(t, mux, projectID, body)
@@ -213,12 +216,12 @@ func TestCreateApplicationValidation(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			testutil.ResetDB(t, testDB)
 
-			projectID := testutil.CreateTestProject(t, testDB)
+			projectID := testutil.CreateTestProject(t, testDB, testOwnerID)
 			planID := testutil.CreateTestPlan(t, testDB)
 			body := validApplicationBody(planID)
 			tt.changeBody(body)
 
-			rec := createApplicationRequest(t, newTestRouter(), projectID, body)
+			rec := createApplicationRequest(t, newAuthenticatedTestRouter(t), projectID, body)
 			require.Equal(t, tt.expectedStatus, rec.Code, rec.Body.String())
 
 			if tt.expectedStatus == http.StatusBadRequest {
@@ -243,7 +246,7 @@ func TestCreateApplicationRejectsInvalidProjectID(t *testing.T) {
 	planID := testutil.CreateTestPlan(t, testDB)
 	rec := createApplicationRequest(
 		t,
-		newTestRouter(),
+		newAuthenticatedTestRouter(t),
 		"not-a-uuid",
 		validApplicationBody(planID),
 	)
@@ -256,8 +259,8 @@ func TestCreateApplicationRejectsInvalidProjectID(t *testing.T) {
 func TestCreateApplicationRejectsInvalidJSON(t *testing.T) {
 	testutil.ResetDB(t, testDB)
 
-	projectID := testutil.CreateTestProject(t, testDB)
-	req := httptest.NewRequest(
+	projectID := testutil.CreateTestProject(t, testDB, testOwnerID)
+	req := testutil.NewAuthenticatedRequest(
 		http.MethodPost,
 		"/projects/"+projectID+"/applications",
 		strings.NewReader(`{"name":`),
@@ -265,7 +268,7 @@ func TestCreateApplicationRejectsInvalidJSON(t *testing.T) {
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 
-	newTestRouter().ServeHTTP(rec, req)
+	newAuthenticatedTestRouter(t).ServeHTTP(rec, req)
 
 	require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
 	assertErrorResponse(t, rec, "VALIDATION_ERROR", "Invalid JSON body")
@@ -275,10 +278,10 @@ func TestCreateApplicationRejectsInvalidJSON(t *testing.T) {
 func TestCreateApplicationReturnsNotFoundForUnknownPlan(t *testing.T) {
 	testutil.ResetDB(t, testDB)
 
-	projectID := testutil.CreateTestProject(t, testDB)
+	projectID := testutil.CreateTestProject(t, testDB, testOwnerID)
 	rec := createApplicationRequest(
 		t,
-		newTestRouter(),
+		newAuthenticatedTestRouter(t),
 		projectID,
 		validApplicationBody("11111111-1111-4111-8111-111111111111"),
 	)
@@ -294,7 +297,7 @@ func TestCreateApplicationReturnsNotFoundForUnknownProject(t *testing.T) {
 	planID := testutil.CreateTestPlan(t, testDB)
 	rec := createApplicationRequest(
 		t,
-		newTestRouter(),
+		newAuthenticatedTestRouter(t),
 		"22222222-2222-4222-8222-222222222222",
 		validApplicationBody(planID),
 	)
@@ -304,13 +307,16 @@ func TestCreateApplicationReturnsNotFoundForUnknownProject(t *testing.T) {
 	require.Equal(t, 0, applicationCount(t))
 }
 
-func newTestRouter() *http.ServeMux {
-	mux := http.NewServeMux()
-	app.RegisterRoutes(mux, app.Dependencies{
+func newAuthenticatedTestRouter(t *testing.T) http.Handler {
+	t.Helper()
+
+	deps := app.Dependencies{
 		DB:               testDB,
 		DeploymentClient: testDeploymentClient,
-	})
-	return mux
+	}
+	return testutil.NewAuthenticatedTestRouter(t, deps, testOwnerID,
+		"projects:write", "applications:write", "deployments:write", "deployments:read",
+	)
 }
 
 func validApplicationBody(planID string) map[string]any {
@@ -333,7 +339,7 @@ func createApplicationRequest(
 	jsonBody, err := json.Marshal(body)
 	require.NoError(t, err)
 
-	req := httptest.NewRequest(
+	req := testutil.NewAuthenticatedRequest(
 		http.MethodPost,
 		"/projects/"+projectID+"/applications",
 		bytes.NewReader(jsonBody),

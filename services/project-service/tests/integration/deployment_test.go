@@ -46,7 +46,7 @@ func TestDeployApplication(t *testing.T) {
 	})
 
 	recorder := performDeployRequest(
-		newTestRouter(),
+		newAuthenticatedTestRouter(t),
 		fixture.ApplicationID,
 		requestID,
 	)
@@ -142,7 +142,7 @@ func TestDeployApplicationRejectsInvalidRequest(t *testing.T) {
 		},
 	}
 
-	router := newTestRouter()
+	router := newAuthenticatedTestRouter(t)
 
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -178,7 +178,7 @@ func TestDeployApplicationRejectsWrongHTTPMethod(t *testing.T) {
 		return &deploymentv1.CreateDeploymentResponse{}, nil
 	})
 
-	request := httptest.NewRequest(
+	request := testutil.NewAuthenticatedRequest(
 		http.MethodGet,
 		"/applications/"+fixture.ApplicationID+"/deploy",
 		nil,
@@ -186,7 +186,7 @@ func TestDeployApplicationRejectsWrongHTTPMethod(t *testing.T) {
 	request.Header.Set("Idempotency-Key", "22222222-2222-4222-8222-222222222222")
 	recorder := httptest.NewRecorder()
 
-	newTestRouter().ServeHTTP(recorder, request)
+	newAuthenticatedTestRouter(t).ServeHTTP(recorder, request)
 
 	require.Equal(t, http.StatusMethodNotAllowed, recorder.Code, recorder.Body.String())
 	require.Equal(t, http.MethodPost, recorder.Header().Get("Allow"))
@@ -260,7 +260,7 @@ func TestDeployApplicationMapsGRPCErrors(t *testing.T) {
 			})
 
 			recorder := performDeployRequest(
-				newTestRouter(),
+				newAuthenticatedTestRouter(t),
 				fixture.ApplicationID,
 				uuid.New().String(),
 			)
@@ -309,7 +309,7 @@ func TestDeployApplicationPreservesIdempotencyKeyForRepeatedRequests(t *testing.
 		}, nil
 	})
 
-	router := newTestRouter()
+	router := newAuthenticatedTestRouter(t)
 	first := performDeployRequest(router, fixture.ApplicationID, requestID)
 	second := performDeployRequest(router, fixture.ApplicationID, requestID)
 
@@ -346,7 +346,7 @@ func TestDeployApplicationPreservesIdempotencyKeyForConcurrentRequests(t *testin
 	})
 
 	const requestCount = 32
-	router := newTestRouter()
+	router := newAuthenticatedTestRouter(t)
 	start := make(chan struct{})
 	results := make(chan *httptest.ResponseRecorder, requestCount)
 
@@ -381,7 +381,7 @@ func TestDeployApplicationPreservesIdempotencyKeyForConcurrentRequests(t *testin
 func createDeploymentFixture(t *testing.T) deploymentFixture {
 	t.Helper()
 
-	projectID := testutil.CreateTestProject(t, testDB)
+	projectID := testutil.CreateTestProject(t, testDB, testOwnerID)
 	planID := testutil.CreateTestPlan(t, testDB)
 	applicationID := testutil.CreateTestApplication(t, testDB, projectID, planID)
 
@@ -396,7 +396,7 @@ func performDeployRequest(
 	applicationID string,
 	idempotencyKey string,
 ) *httptest.ResponseRecorder {
-	request := httptest.NewRequest(
+	request := testutil.NewAuthenticatedRequest(
 		http.MethodPost,
 		"/applications/"+applicationID+"/deploy",
 		nil,

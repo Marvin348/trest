@@ -20,24 +20,24 @@ import (
 )
 
 type fakeApplicationRepository struct {
-	existsByID           func(context.Context, uuid.UUID) (bool, error)
+	existsByID           func(context.Context, uuid.UUID, uuid.UUID) (bool, error)
 	findDeployConfigByID func(
 		ctx context.Context,
-		id uuid.UUID,
+		id, ownerID uuid.UUID,
 	) (application.ApplicationDeployConfig, error)
 	calls int
 }
 
-func (f *fakeApplicationRepository) ExistsByID(ctx context.Context, id uuid.UUID) (bool, error) {
-	return f.existsByID(ctx, id)
+func (f *fakeApplicationRepository) ExistsOwnedByID(ctx context.Context, id, ownerID uuid.UUID) (bool, error) {
+	return f.existsByID(ctx, id, ownerID)
 }
 
-func (f *fakeApplicationRepository) FindDeployConfigByID(
+func (f *fakeApplicationRepository) FindOwnedDeployConfigByID(
 	ctx context.Context,
-	id uuid.UUID,
+	id, ownerID uuid.UUID,
 ) (application.ApplicationDeployConfig, error) {
 	f.calls++
-	return f.findDeployConfigByID(ctx, id)
+	return f.findDeployConfigByID(ctx, id, ownerID)
 }
 
 type fakeDeploymentClient struct {
@@ -67,6 +67,7 @@ func (f *fakeDeploymentClient) CreateDeployment(
 }
 
 func TestServiceDeploy(t *testing.T) {
+	ownerID := uuid.New()
 	applicationID := uuid.MustParse("11111111-1111-4111-8111-111111111111")
 	requestID := uuid.MustParse("22222222-2222-4222-8222-222222222222")
 	appConfig := application.ApplicationDeployConfig{
@@ -90,9 +91,10 @@ func TestServiceDeploy(t *testing.T) {
 		repo := &fakeApplicationRepository{
 			findDeployConfigByID: func(
 				_ context.Context,
-				id uuid.UUID,
+				id, actualOwnerID uuid.UUID,
 			) (application.ApplicationDeployConfig, error) {
 				require.Equal(t, applicationID, id)
+				require.Equal(t, ownerID, actualOwnerID)
 				return appConfig, nil
 			},
 		}
@@ -122,7 +124,7 @@ func TestServiceDeploy(t *testing.T) {
 		}
 
 		service := NewService(repo, client)
-		response, err := service.Deploy(context.Background(), applicationID, requestID)
+		response, err := service.Deploy(context.Background(), ownerID, applicationID, requestID)
 
 		require.NoError(t, err)
 		require.Same(t, expectedResponse, response)
@@ -134,7 +136,7 @@ func TestServiceDeploy(t *testing.T) {
 		repo := &fakeApplicationRepository{
 			findDeployConfigByID: func(
 				_ context.Context,
-				_ uuid.UUID,
+				_, _ uuid.UUID,
 			) (application.ApplicationDeployConfig, error) {
 				return application.ApplicationDeployConfig{},
 					fmt.Errorf("find application: %w", application.ErrNotFound)
@@ -152,7 +154,7 @@ func TestServiceDeploy(t *testing.T) {
 		}
 
 		service := NewService(repo, client)
-		response, err := service.Deploy(context.Background(), applicationID, requestID)
+		response, err := service.Deploy(context.Background(), ownerID, applicationID, requestID)
 
 		require.Nil(t, response)
 		requireAppError(t, err, apperror.NotFound, "application not found")
@@ -166,7 +168,7 @@ func TestServiceDeploy(t *testing.T) {
 		repo := &fakeApplicationRepository{
 			findDeployConfigByID: func(
 				_ context.Context,
-				_ uuid.UUID,
+				_, _ uuid.UUID,
 			) (application.ApplicationDeployConfig, error) {
 				return application.ApplicationDeployConfig{}, repositoryErr
 			},
@@ -183,7 +185,7 @@ func TestServiceDeploy(t *testing.T) {
 		}
 
 		service := NewService(repo, client)
-		response, err := service.Deploy(context.Background(), applicationID, requestID)
+		response, err := service.Deploy(context.Background(), ownerID, applicationID, requestID)
 
 		require.Nil(t, response)
 		require.ErrorContains(t, err, "get application")
@@ -224,7 +226,7 @@ func TestServiceDeploy(t *testing.T) {
 			}
 
 			service := NewService(repo, client)
-			response, err := service.Deploy(context.Background(), applicationID, requestID)
+			response, err := service.Deploy(context.Background(), ownerID, applicationID, requestID)
 
 			require.Nil(t, response)
 			requireAppError(t, err, testCase.appErrorCode, testCase.message)
@@ -258,7 +260,7 @@ func TestServiceDeploy(t *testing.T) {
 			}
 
 			service := NewService(repo, client)
-			response, err := service.Deploy(context.Background(), applicationID, requestID)
+			response, err := service.Deploy(context.Background(), ownerID, applicationID, requestID)
 
 			require.Nil(t, response)
 			requireAppError(t, err, testCase.appErrorCode, testCase.message)
@@ -270,6 +272,7 @@ func TestServiceDeploy(t *testing.T) {
 }
 
 func TestServiceListDeployments(t *testing.T) {
+	ownerID := uuid.New()
 	deploymentID := uuid.MustParse("22222222-2222-4111-8222-111111111111")
 	applicationID := uuid.MustParse("11111111-1111-4111-8111-111111111111")
 
@@ -315,8 +318,9 @@ func TestServiceListDeployments(t *testing.T) {
 	repo := &fakeApplicationRepository{
 		existsByID: func(
 			_ context.Context,
-			id uuid.UUID) (bool, error) {
+			id, actualOwnerID uuid.UUID) (bool, error) {
 			assert.Equal(t, applicationID, id)
+			assert.Equal(t, ownerID, actualOwnerID)
 			return true, nil
 		},
 	}
@@ -331,13 +335,14 @@ func TestServiceListDeployments(t *testing.T) {
 	}
 
 	service := NewService(repo, client)
-	result, err := service.ListDeployments(context.Background(), applicationID)
+	result, err := service.ListDeployments(context.Background(), ownerID, applicationID)
 
 	require.NoError(t, err)
 	require.Equal(t, expected, result)
 }
 
 func TestServiceListDeploymentsMapsErrors(t *testing.T) {
+	ownerID := uuid.New()
 	applicationID := uuid.New()
 	for _, tc := range []struct {
 		name    string
@@ -352,7 +357,7 @@ func TestServiceListDeploymentsMapsErrors(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			repo := &fakeApplicationRepository{
-				existsByID: func(_ context.Context, id uuid.UUID) (bool, error) {
+				existsByID: func(_ context.Context, id, _ uuid.UUID) (bool, error) {
 					require.Equal(t, applicationID, id)
 					return true, nil
 				},
@@ -363,7 +368,7 @@ func TestServiceListDeploymentsMapsErrors(t *testing.T) {
 					return nil, tc.err
 				},
 			}
-			response, err := NewService(repo, client).ListDeployments(context.Background(), applicationID)
+			response, err := NewService(repo, client).ListDeployments(context.Background(), ownerID, applicationID)
 			require.Nil(t, response)
 			requireAppError(t, err, tc.code, tc.message)
 			require.ErrorIs(t, err, tc.err)
@@ -377,7 +382,7 @@ func successfulApplicationRepository(
 	return &fakeApplicationRepository{
 		findDeployConfigByID: func(
 			_ context.Context,
-			_ uuid.UUID,
+			_, _ uuid.UUID,
 		) (application.ApplicationDeployConfig, error) {
 			return config, nil
 		},

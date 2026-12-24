@@ -10,9 +10,9 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/Marvin348/internal/authorization"
-	"github.com/Marvin348/internal/session"
-	"github.com/Marvin348/internal/transport"
+	"github.com/Marvin348/auth-service/internal/authorization"
+	"github.com/Marvin348/auth-service/internal/session"
+	"github.com/Marvin348/auth-service/internal/transport"
 	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/oauth2"

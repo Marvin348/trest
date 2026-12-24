@@ -4,7 +4,7 @@ import (
 	"time"
 	"uuid"
 
-	"example.com/trest/services/deployment-service/internal/deployment"
+	"github.com/Marvin348/deployment-service/internal/deployment"
 )
 
 type DeploymentDetails struct {

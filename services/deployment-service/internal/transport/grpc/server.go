@@ -6,10 +6,10 @@ import (
 	"uuid"
 
 	deploymentv1 "example.com/trest/contracts/deployment/v1"
-	"example.com/trest/services/deployment-service/internal/deployment"
-	"example.com/trest/services/deployment-service/internal/deployment/command"
-	"example.com/trest/services/deployment-service/internal/deployment/query"
-	"example.com/trest/services/deployment-service/internal/eventstore"
+	"github.com/Marvin348/deployment-service/internal/deployment"
+	"github.com/Marvin348/deployment-service/internal/deployment/command"
+	"github.com/Marvin348/deployment-service/internal/deployment/query"
+	"github.com/Marvin348/deployment-service/internal/eventstore"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )

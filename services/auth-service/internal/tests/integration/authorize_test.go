@@ -13,9 +13,9 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/Marvin348/internal/authorization"
-	"github.com/Marvin348/internal/session"
-	"github.com/Marvin348/internal/transport"
+	"github.com/Marvin348/auth-service/internal/authorization"
+	"github.com/Marvin348/auth-service/internal/session"
+	"github.com/Marvin348/auth-service/internal/transport"
 	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/oauth2"
@@ -207,7 +207,7 @@ func TestAuthorizeFailsWhenRedisFails(t *testing.T) {
 
 			err := redisClient.Do(context.Background(), "ACL", "SETUSER", "default", tc.command).Err()
 			require.NoError(t, err)
-			
+
 			query := authorizationQuery(client, oauth2.GenerateVerifier())
 
 			rec := requestAuthorization(t, router, query, tc.cookie)

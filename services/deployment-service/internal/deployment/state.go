@@ -5,7 +5,7 @@ import (
 	"time"
 	"uuid"
 
-	"example.com/trest/services/deployment-service/internal/eventstore"
+	"github.com/Marvin348/deployment-service/internal/eventstore"
 )
 
 type State struct {

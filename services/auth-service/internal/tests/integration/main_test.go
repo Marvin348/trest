@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Marvin348/internal/tests/testutil"
+	"github.com/Marvin348/auth-service/internal/tests/testutil"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 

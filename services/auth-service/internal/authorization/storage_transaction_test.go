@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Marvin348/internal/tests/testutil"
+	"github.com/Marvin348/auth-service/internal/tests/testutil"
 	"github.com/ory/fosite"
 	"github.com/ory/fosite/compose"
 	"github.com/redis/go-redis/v9"
@@ -218,7 +218,7 @@ func TestFositeTokenExchangeCanRetryAfterCommitFailure(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, accessTokens)
 	require.NoError(t, client.Del(ctx, indexKey).Err())
-	
+
 	issued, err := exchangeTestToken(ctx, provider, form)
 	require.NoError(t, err, "code and PKCE data must survive the failed commit")
 	require.NotEmpty(t, issued.GetAccessToken())

@@ -8,9 +8,9 @@ import (
 	"log/slog"
 	"time"
 
-	"example.com/trest/services/deployment-service/internal/deployment"
-	"example.com/trest/services/deployment-service/internal/eventstore"
-	"example.com/trest/services/deployment-service/internal/kubernetes"
+	"github.com/Marvin348/deployment-service/internal/deployment"
+	"github.com/Marvin348/deployment-service/internal/eventstore"
+	"github.com/Marvin348/deployment-service/internal/kubernetes"
 )
 
 func (s *Service) Run(ctx context.Context, interval time.Duration) error {

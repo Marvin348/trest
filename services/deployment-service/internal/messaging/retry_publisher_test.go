@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"example.com/trest/services/deployment-service/internal/testutil"
+	"github.com/Marvin348/deployment-service/internal/testutil"
 	amqp "github.com/rabbitmq/amqp091-go"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"example.com/trest/services/deployment-service/internal/messaging"
-	"example.com/trest/services/deployment-service/internal/outbox"
-	"example.com/trest/services/deployment-service/internal/testutil"
+	"github.com/Marvin348/deployment-service/internal/messaging"
+	"github.com/Marvin348/deployment-service/internal/outbox"
+	"github.com/Marvin348/deployment-service/internal/testutil"
 	"github.com/jackc/pgx/v5/pgxpool"
 	amqp "github.com/rabbitmq/amqp091-go"
 	"github.com/stretchr/testify/assert"

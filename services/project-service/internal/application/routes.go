@@ -3,7 +3,7 @@ package application
 import (
 	"net/http"
 
-	"example.com/trest/services/project-service/internal/middleware"
+	"github.com/Marvin348/project-service/internal/middleware"
 )
 
 func RegisterRoutes(mux *http.ServeMux, h *Handler) {

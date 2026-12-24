@@ -6,8 +6,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/Marvin348/internal/security"
-	"github.com/Marvin348/internal/session"
+	"github.com/Marvin348/auth-service/internal/security"
+	"github.com/Marvin348/auth-service/internal/session"
 	"github.com/Marvin348/trest/packages/platform/apperror"
 	"github.com/ory/fosite"
 )

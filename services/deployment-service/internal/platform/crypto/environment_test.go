@@ -23,11 +23,12 @@ func TestEnvironmentKeyProviderDecryptsWithRequestedKey(t *testing.T) {
 	require.NoError(t, err)
 
 	for keyID, key := range map[string][]byte{"old": oldKey, "current": currentKey} {
-		encrypted, err := secretcrypto.Encrypt("secret", key, keyID, "app", "TOKEN")
+		associatedData := []byte("environment:test")
+		encrypted, err := secretcrypto.Encrypt("secret", key, keyID, associatedData)
 		require.NoError(t, err)
 		loadedKey, err := provider.GetKey(encrypted.KeyID)
 		require.NoError(t, err)
-		plaintext, err := secretcrypto.Decrypt(encrypted, loadedKey, "app", "TOKEN")
+		plaintext, err := secretcrypto.Decrypt(encrypted, loadedKey, associatedData)
 		require.NoError(t, err)
 		require.Equal(t, "secret", plaintext)
 		loadedKey[0] = 0

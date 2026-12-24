@@ -7,10 +7,10 @@ import (
 	"net/http"
 	"os"
 
-	"example.com/trest/services/deployment-service/internal/messaging"
-	"example.com/trest/services/deployment-service/internal/outbox"
-	"example.com/trest/services/deployment-service/internal/platform/postgres"
-	"example.com/trest/services/deployment-service/internal/publishing"
+	"github.com/Marvin348/deployment-service/internal/messaging"
+	"github.com/Marvin348/deployment-service/internal/outbox"
+	"github.com/Marvin348/deployment-service/internal/platform/postgres"
+	"github.com/Marvin348/deployment-service/internal/publishing"
 	"github.com/joho/godotenv"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 )

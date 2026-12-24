@@ -5,7 +5,7 @@ import (
 	"net"
 
 	deploymentv1 "example.com/trest/contracts/deployment/v1"
-	"example.com/trest/services/deployment-service/internal/platform/monitoring"
+	"github.com/Marvin348/deployment-service/internal/platform/monitoring"
 
 	"google.golang.org/grpc"
 )

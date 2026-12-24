@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"log/slog"
 
-	"example.com/trest/services/deployment-service/internal/deployment"
-	"example.com/trest/services/deployment-service/internal/messaging"
-	"example.com/trest/services/deployment-service/internal/platform/monitoring"
+	"github.com/Marvin348/deployment-service/internal/deployment"
+	"github.com/Marvin348/deployment-service/internal/messaging"
+	"github.com/Marvin348/deployment-service/internal/platform/monitoring"
 	amqp "github.com/rabbitmq/amqp091-go"
 )
 

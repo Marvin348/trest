@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"example.com/trest/services/deployment-service/internal/eventstore"
+	"github.com/Marvin348/deployment-service/internal/eventstore"
 	"github.com/stretchr/testify/require"
 
 	"uuid"

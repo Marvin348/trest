@@ -1,7 +1,7 @@
 package main
 
 import (
-	"example.com/trest/services/deployment-service/internal/app"
+	"github.com/Marvin348/deployment-service/internal/app"
 	"log/slog"
 	"os"
 )

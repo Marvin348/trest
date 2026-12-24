@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Marvin348/internal/authorization"
-	"github.com/Marvin348/internal/session"
-	"github.com/Marvin348/internal/transport"
+	"github.com/Marvin348/auth-service/internal/authorization"
+	"github.com/Marvin348/auth-service/internal/session"
+	"github.com/Marvin348/auth-service/internal/transport"
 	"github.com/Marvin348/trest/packages/platform/apperror"
 	"github.com/stretchr/testify/require"
 )
@@ -26,7 +26,7 @@ func TestResumeAuthorization(t *testing.T) {
 	rec := resumeAuthorization(t, router, flow.ID, sessionCookie, flow.BindingCookie)
 	require.Equal(t, http.StatusFound, rec.Code, rec.Body.String())
 	require.Equal(t, "/oauth/authorize?"+authorizationQuery(client, flow.CodeVerifier).Encode(),
-	rec.Header().Get("Location"))
+		rec.Header().Get("Location"))
 
 	cookies := rec.Result().Cookies()
 	require.Len(t, cookies, 1)
@@ -57,7 +57,7 @@ func TestResumeRequiresValidSession(t *testing.T) {
 	pendingRepo := authorization.NewPendingRepository(redisClient)
 	pending, err := pendingRepo.Get(t.Context(), flowID)
 	require.NoError(t, err)
-	
+
 	binding := &http.Cookie{Name: "trest_pending_binding", Value: pending.BrowserBinding}
 
 	// The Redis entry still exists; only the session itself has expired.

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"uuid"
 
-	"example.com/trest/services/project-service/internal/auth"
+	"github.com/Marvin348/project-service/internal/auth"
 	"github.com/Marvin348/trest/packages/platform/apperror"
 	"github.com/Marvin348/trest/packages/platform/httpx"
 )

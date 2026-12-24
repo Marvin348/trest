@@ -5,9 +5,9 @@ import (
 	"log"
 	"time"
 
-	"example.com/trest/services/deployment-service/internal/messaging"
-	"example.com/trest/services/deployment-service/internal/outbox"
-	"example.com/trest/services/deployment-service/internal/platform/monitoring"
+	"github.com/Marvin348/deployment-service/internal/messaging"
+	"github.com/Marvin348/deployment-service/internal/outbox"
+	"github.com/Marvin348/deployment-service/internal/platform/monitoring"
 )
 
 type Service struct {

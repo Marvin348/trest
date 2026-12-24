@@ -9,7 +9,7 @@ import (
 	"uuid"
 
 	deploymentv1 "example.com/trest/contracts/deployment/v1"
-	"example.com/trest/services/project-service/internal/application"
+	"github.com/Marvin348/project-service/internal/application"
 	"github.com/Marvin348/trest/packages/platform/apperror"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

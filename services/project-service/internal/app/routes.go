@@ -4,12 +4,12 @@ import (
 	"net/http"
 
 	deploymentv1 "example.com/trest/contracts/deployment/v1"
-	"example.com/trest/services/project-service/internal/application"
-	"example.com/trest/services/project-service/internal/auth"
-	"example.com/trest/services/project-service/internal/deployment"
-	"example.com/trest/services/project-service/internal/middleware"
-	"example.com/trest/services/project-service/internal/plan"
-	"example.com/trest/services/project-service/internal/project"
+	"github.com/Marvin348/project-service/internal/application"
+	"github.com/Marvin348/project-service/internal/auth"
+	"github.com/Marvin348/project-service/internal/deployment"
+	"github.com/Marvin348/project-service/internal/middleware"
+	"github.com/Marvin348/project-service/internal/plan"
+	"github.com/Marvin348/project-service/internal/project"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 )

@@ -6,13 +6,13 @@ import (
 	"fmt"
 	"os"
 
-	"example.com/trest/services/deployment-service/internal/deployment/command"
-	"example.com/trest/services/deployment-service/internal/deployment/query"
-	"example.com/trest/services/deployment-service/internal/eventstore"
-	"example.com/trest/services/deployment-service/internal/idempotency"
-	"example.com/trest/services/deployment-service/internal/outbox"
-	"example.com/trest/services/deployment-service/internal/platform/postgres"
-	deploymentgrpc "example.com/trest/services/deployment-service/internal/transport/grpc"
+	"github.com/Marvin348/deployment-service/internal/deployment/command"
+	"github.com/Marvin348/deployment-service/internal/deployment/query"
+	"github.com/Marvin348/deployment-service/internal/eventstore"
+	"github.com/Marvin348/deployment-service/internal/idempotency"
+	"github.com/Marvin348/deployment-service/internal/outbox"
+	"github.com/Marvin348/deployment-service/internal/platform/postgres"
+	deploymentgrpc "github.com/Marvin348/deployment-service/internal/transport/grpc"
 	"github.com/joho/godotenv"
 )
 

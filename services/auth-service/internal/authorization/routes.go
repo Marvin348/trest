@@ -3,7 +3,7 @@ package authorization
 import (
 	"net/http"
 
-	"github.com/Marvin348/internal/middleware"
+	"github.com/Marvin348/auth-service/internal/middleware"
 )
 
 func RegisterRoutes(mux *http.ServeMux, h *Handler, adminToken string) {

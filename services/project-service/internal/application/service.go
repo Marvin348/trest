@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"uuid"
 
-	"example.com/trest/services/project-service/internal/plan"
+	"github.com/Marvin348/project-service/internal/plan"
 	"github.com/Marvin348/trest/packages/platform/apperror"
 )
 

@@ -1,4 +1,4 @@
-module example.com/trest/services/deployment-service
+module github.com/Marvin348/deployment-service
 
 go 1.27.2
 

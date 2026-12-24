@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"example.com/trest/services/deployment-service/internal/deployment"
+	"github.com/Marvin348/deployment-service/internal/deployment"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )

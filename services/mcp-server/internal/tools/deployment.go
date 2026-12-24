@@ -3,7 +3,7 @@ package tools
 import (
 	"context"
 
-	"github.com/Marvin348/trest/services/mcp-server/internal/trestclient"
+	"github.com/Marvin348/mcp-server/internal/trestclient"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 

@@ -11,7 +11,7 @@ import (
 	"uuid"
 
 	deploymentv1 "example.com/trest/contracts/deployment/v1"
-	"example.com/trest/services/project-service/internal/testutil"
+	"github.com/Marvin348/project-service/internal/testutil"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"

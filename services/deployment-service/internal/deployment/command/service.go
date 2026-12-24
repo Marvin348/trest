@@ -8,11 +8,11 @@ import (
 	"fmt"
 	"uuid"
 
-	"example.com/trest/services/deployment-service/internal/deployment"
-	"example.com/trest/services/deployment-service/internal/deployment/query"
-	"example.com/trest/services/deployment-service/internal/eventstore"
-	"example.com/trest/services/deployment-service/internal/idempotency"
-	"example.com/trest/services/deployment-service/internal/outbox"
+	"github.com/Marvin348/deployment-service/internal/deployment"
+	"github.com/Marvin348/deployment-service/internal/deployment/query"
+	"github.com/Marvin348/deployment-service/internal/eventstore"
+	"github.com/Marvin348/deployment-service/internal/idempotency"
+	"github.com/Marvin348/deployment-service/internal/outbox"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 

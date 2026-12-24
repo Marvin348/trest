@@ -112,7 +112,7 @@ services:
       - "8085:8085"
 
     env_file:
-    - ./services/auth-service/.env
+      - ./services/auth-service/.env
 
     environment:
       DATABASE_URL: postgres://auth_user:${AUTH_DB_PASSWORD}@postgres:5432/auth_db
@@ -124,6 +124,29 @@ services:
     depends_on:
       - postgres
       - redis
+
+  bff-service:
+    container_name: trest-bff-service
+    image: trest/bff-service
+
+    build:
+      context: .
+      dockerfile: services/bff-service/Dockerfile
+
+    ports:
+      - "8095:8095"
+
+    env_file:
+      - ./services/bff-service/.env
+
+    environment:
+      REDIS_ADDR: redis-bff:6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD_BFF}
+
+    restart: unless-stopped
+
+    depends_on:
+      - redis-bff
 
   mcp-server:
     build: ./services/mcp-server
@@ -174,6 +197,27 @@ services:
 
     volumes:
       - redis_data:/data
+
+    restart: unless-stopped
+
+  redis-bff:
+    container_name: trest-redis-bff
+    image: redis:8.12.2-alpine
+
+    environment:
+      REDIS_ADDR: ${REDIS_ADDR_BFF:?REDIS_ADDR_BFF is required}
+      REDIS_PASSWORD: ${REDIS_PASSWORD_BFF:?REDIS_PASSWORD_BFF is required}
+
+    command: >
+      sh -c 'exec redis-server
+      --requirepass "$$REDIS_PASSWORD"
+      --appendonly yes'
+
+    ports:
+      - "127.0.0.1:6382:6379"
+
+    volumes:
+      - redis_bff_data:/data
 
     restart: unless-stopped
 
@@ -237,6 +281,7 @@ volumes:
   prometheus_data:
   grafana_data:
   redis_data:
+  redis_bff_data:
 
 networks:
   kind:

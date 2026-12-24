@@ -9,7 +9,7 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/Marvin348/internal/authorization"
+	"github.com/Marvin348/auth-service/internal/authorization"
 	"github.com/Marvin348/trest/packages/platform/apperror"
 	"github.com/ory/fosite"
 	"github.com/ory/fosite/compose"

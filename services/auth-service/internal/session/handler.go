@@ -4,7 +4,7 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/Marvin348/internal/transport"
+	"github.com/Marvin348/auth-service/internal/transport"
 	"github.com/Marvin348/trest/packages/platform/apperror"
 	"github.com/Marvin348/trest/packages/platform/httpx"
 )

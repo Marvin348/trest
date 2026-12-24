@@ -6,7 +6,7 @@ type RegisterClientInput struct {
 	Name         string   `json:"name" validate:"required,min=2,max=100"`
 	IsPublic     *bool    `json:"is_public" validate:"required"`
 	RedirectURIs []string `json:"redirect_uris" validate:"unique,dive,required,oauth_redirect_uri"`
-	Scopes       []string `json:"scopes" validate:"unique,dive,oneof=openid profile email projects:read projects:write"`
+	Scopes       []string `json:"scopes" validate:"unique,dive,oneof=openid profile email offline_access projects:read projects:write applications:read applications:write deployments:read deployments:write"`
 	ClientType   string   `json:"client_type" validate:"required,oneof=oauth introspection"`
 }
 

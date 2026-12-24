@@ -9,10 +9,10 @@ import (
 
 	"errors"
 
-	"example.com/trest/services/project-service/internal/auth"
-	"example.com/trest/services/project-service/internal/platform/deploymentgrpc"
-	"example.com/trest/services/project-service/internal/platform/monitoring"
-	"example.com/trest/services/project-service/internal/platform/postgres"
+	"github.com/Marvin348/project-service/internal/auth"
+	"github.com/Marvin348/project-service/internal/platform/deploymentgrpc"
+	"github.com/Marvin348/project-service/internal/platform/monitoring"
+	"github.com/Marvin348/project-service/internal/platform/postgres"
 	"github.com/joho/godotenv"
 )
 

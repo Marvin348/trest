@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/Marvin348/internal/oauthflow"
-	"github.com/Marvin348/internal/provider"
-	"github.com/Marvin348/internal/security"
-	"github.com/Marvin348/internal/session"
+	"github.com/Marvin348/auth-service/internal/oauthflow"
+	"github.com/Marvin348/auth-service/internal/provider"
+	"github.com/Marvin348/auth-service/internal/security"
+	"github.com/Marvin348/auth-service/internal/session"
 	"github.com/Marvin348/trest/packages/platform/apperror"
 )
 
@@ -161,9 +161,9 @@ func (s *Service) LoginWithGitHub(ctx context.Context,
 	}
 
 	return &LoginResult{
-		UserID:    user.ID,
-		SessionID: session.ID,
-		ExpiresAt: session.ExpiresAt,
+		UserID:                 user.ID,
+		SessionID:              session.ID,
+		ExpiresAt:              session.ExpiresAt,
 		PendingAuthorizationID: flow.PendingAuthorizationID,
 	}, nil
 

@@ -10,7 +10,7 @@ import (
 	"time"
 	"uuid"
 
-	"example.com/trest/services/deployment-service/internal/deployment"
+	"github.com/Marvin348/deployment-service/internal/deployment"
 	"github.com/Marvin348/trest/packages/secretcrypto"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -132,8 +132,7 @@ func prepareEnvironment(
 		plaintext, err := secretcrypto.Decrypt(
 			encrypted,
 			key,
-			applicationID.String(),
-			name,
+			environmentAssociatedData(applicationID.String(), name),
 		)
 		if err != nil {
 			return nil, fmt.Errorf(
@@ -147,6 +146,13 @@ func prepareEnvironment(
 	}
 
 	return values, nil
+}
+
+func environmentAssociatedData(applicationID, variableName string) []byte {
+	return fmt.Appendf(nil, "%d:%s%d:%s",
+		len(applicationID), applicationID,
+		len(variableName), variableName,
+	)
 }
 
 func secretName(deploymentID uuid.UUID) string {

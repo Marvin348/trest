@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"example.com/trest/services/deployment-service/internal/outbox"
+	"github.com/Marvin348/deployment-service/internal/outbox"
 	amqp "github.com/rabbitmq/amqp091-go"
 )
 

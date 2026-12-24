@@ -8,8 +8,8 @@ import (
 	"uuid"
 
 	deploymentv1 "example.com/trest/contracts/deployment/v1"
-	"example.com/trest/services/project-service/internal/application"
-	"example.com/trest/services/project-service/internal/platform/deploymentgrpc"
+	"github.com/Marvin348/project-service/internal/application"
+	"github.com/Marvin348/project-service/internal/platform/deploymentgrpc"
 	"github.com/Marvin348/trest/packages/platform/apperror"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Marvin348/internal/authorization"
+	"github.com/Marvin348/auth-service/internal/authorization"
 	"github.com/ory/fosite"
 	"github.com/ory/fosite/compose"
 	"github.com/stretchr/testify/require"

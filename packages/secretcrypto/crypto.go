@@ -3,53 +3,37 @@ package secretcrypto
 import (
 	"crypto/aes"
 	"crypto/cipher"
-	"crypto/rand"
 	"encoding/base64"
 	"fmt"
 )
 
+// Encrypt writes version 2 values using AES-GCM with an automatically generated nonce.
+// Rotate keys before 2^32 encryptions across all instances sharing the same key.
 func Encrypt(plaintext string, key []byte, keyID string,
-	applicationID string, variableName string,
+	associatedData []byte,
 ) (EncryptedValue, error) {
-
 	block, err := aes.NewCipher(key)
 	if err != nil {
 		return EncryptedValue{}, fmt.Errorf("create AES cipher: %w", err)
 	}
 
-	gcm, err := cipher.NewGCM(block)
+	gcm, err := cipher.NewGCMWithRandomNonce(block)
 	if err != nil {
 		return EncryptedValue{}, fmt.Errorf("create GCM: %w", err)
 	}
 
-	nonce := make([]byte, gcm.NonceSize())
-
-	if _, err := rand.Read(nonce); err != nil {
-		return EncryptedValue{}, fmt.Errorf("generate nonce: %w", err)
-	}
-
-	associatedData := buildAssociatedData(applicationID, variableName)
-
-	ciphertext := gcm.Seal(
-		nil,
-		nonce,
-		[]byte(plaintext),
-		associatedData,
-	)
+	ciphertext := gcm.Seal(nil, nil, []byte(plaintext), associatedData)
 
 	return EncryptedValue{
-		Version:    1,
+		Version:    2,
 		KeyID:      keyID,
-		Nonce:      base64.StdEncoding.EncodeToString(nonce),
 		Ciphertext: base64.StdEncoding.EncodeToString(ciphertext),
 	}, nil
 }
 
-func Decrypt(value EncryptedValue, key []byte,
-	applicationID string,
-	variableName string) (string, error) {
-
-	if value.Version != 1 {
+// Decrypt reads version 1 and version 2 values with the original associated data.
+func Decrypt(value EncryptedValue, key []byte, associatedData []byte) (string, error) {
+	if value.Version != 1 && value.Version != 2 {
 		return "", fmt.Errorf("unsupported encryption version: %d", value.Version)
 	}
 
@@ -58,14 +42,9 @@ func Decrypt(value EncryptedValue, key []byte,
 		return "", fmt.Errorf("create AES cipher: %w", err)
 	}
 
-	gcm, err := cipher.NewGCM(block)
+	gcm, err := cipher.NewGCMWithRandomNonce(block)
 	if err != nil {
 		return "", fmt.Errorf("create GCM: %w", err)
-	}
-
-	nonce, err := base64.StdEncoding.DecodeString(value.Nonce)
-	if err != nil {
-		return "", fmt.Errorf("decode nonce: %w", err)
 	}
 
 	ciphertext, err := base64.StdEncoding.DecodeString(value.Ciphertext)
@@ -73,30 +52,22 @@ func Decrypt(value EncryptedValue, key []byte,
 		return "", fmt.Errorf("decode ciphertext: %w", err)
 	}
 
-	if len(nonce) != gcm.NonceSize() {
-		return "", fmt.Errorf("invalid nonce size")
+	if value.Version == 1 {
+		nonce, err := base64.StdEncoding.DecodeString(value.Nonce)
+		if err != nil {
+			return "", fmt.Errorf("decode nonce: %w", err)
+		}
+		// Version 1 stores the standard 96-bit GCM nonce separately.
+		if len(nonce) != 12 {
+			return "", fmt.Errorf("invalid nonce size")
+		}
+		ciphertext = append(nonce, ciphertext...)
 	}
 
-	associatedData := buildAssociatedData(applicationID, variableName)
-
-	plaintext, err := gcm.Open(
-		nil,
-		nonce,
-		ciphertext,
-		associatedData,
-	)
+	plaintext, err := gcm.Open(nil, nil, ciphertext, associatedData)
 	if err != nil {
-		return "", fmt.Errorf("decrypt environment variable: %w", err)
+		return "", fmt.Errorf("decrypt value: %w", err)
 	}
 
 	return string(plaintext), nil
-}
-
-func buildAssociatedData(applicationID, variableName string) []byte {
-	return []byte(
-		fmt.Appendf(nil, "%d:%s%d:%s",
-			len(applicationID), applicationID,
-			len(variableName), variableName,
-		),
-	)
 }

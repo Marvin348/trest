@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/Marvin348/internal/security"
+	"github.com/Marvin348/auth-service/internal/security"
 	"github.com/Marvin348/trest/packages/platform/apperror"
 	"golang.org/x/oauth2"
 )

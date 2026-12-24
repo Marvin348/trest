@@ -10,10 +10,10 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/Marvin348/internal/app"
-	"github.com/Marvin348/internal/tests/testutil"
-	"github.com/Marvin348/internal/transport"
-	"github.com/Marvin348/internal/user"
+	"github.com/Marvin348/auth-service/internal/app"
+	"github.com/Marvin348/auth-service/internal/tests/testutil"
+	"github.com/Marvin348/auth-service/internal/transport"
+	"github.com/Marvin348/auth-service/internal/user"
 	"github.com/Marvin348/trest/packages/platform/httpx"
 	"github.com/stretchr/testify/require"
 )

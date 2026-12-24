@@ -1,4 +1,4 @@
-module example.com/trest/services/project-service
+module github.com/Marvin348/project-service
 
 go 1.27.2
 

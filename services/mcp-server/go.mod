@@ -1,4 +1,4 @@
-module github.com/Marvin348/trest/services/mcp-server
+module github.com/Marvin348/mcp-server
 
 go 1.27.2
 

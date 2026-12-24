@@ -10,10 +10,10 @@ import (
 	"net/http"
 	"os"
 
-	"github.com/Marvin348/internal/app"
-	"github.com/Marvin348/internal/platform/postgres"
-	"github.com/Marvin348/internal/platform/redis"
-	"github.com/Marvin348/internal/transport"
+	"github.com/Marvin348/auth-service/internal/app"
+	"github.com/Marvin348/auth-service/internal/platform/postgres"
+	"github.com/Marvin348/auth-service/internal/platform/redis"
+	"github.com/Marvin348/auth-service/internal/transport"
 	"github.com/joho/godotenv"
 )
 

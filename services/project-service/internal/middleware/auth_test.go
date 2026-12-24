@@ -7,7 +7,7 @@ import (
 	"testing"
 	"uuid"
 
-	"example.com/trest/services/project-service/internal/auth"
+	"github.com/Marvin348/project-service/internal/auth"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

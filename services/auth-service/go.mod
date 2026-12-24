@@ -1,4 +1,4 @@
-module github.com/Marvin348
+module github.com/Marvin348/auth-service
 
 go 1.27.2
 

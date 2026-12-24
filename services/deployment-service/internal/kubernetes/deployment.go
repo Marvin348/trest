@@ -3,7 +3,7 @@ package kubernetes
 import (
 	"uuid"
 
-	"example.com/trest/services/deployment-service/internal/deployment"
+	"github.com/Marvin348/deployment-service/internal/deployment"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"

@@ -13,8 +13,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"example.com/trest/services/project-service/internal/app"
-	"example.com/trest/services/project-service/internal/testutil"
+	"github.com/Marvin348/project-service/internal/app"
+	"github.com/Marvin348/project-service/internal/testutil"
 )
 
 var testOwnerID = uuid.New()

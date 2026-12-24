@@ -5,6 +5,7 @@ use (
 	./packages/platform
 	./packages/secretcrypto
 	./services/auth-service
+	./services/bff-service
 	./services/deployment-service
 	./services/mcp-server
 	./services/project-service

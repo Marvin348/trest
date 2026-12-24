@@ -4,11 +4,11 @@ import (
 	"net/http"
 	"os"
 
-	"github.com/Marvin348/internal/authorization"
-	"github.com/Marvin348/internal/oauthflow"
-	"github.com/Marvin348/internal/provider"
-	"github.com/Marvin348/internal/session"
-	"github.com/Marvin348/internal/user"
+	"github.com/Marvin348/auth-service/internal/authorization"
+	"github.com/Marvin348/auth-service/internal/oauthflow"
+	"github.com/Marvin348/auth-service/internal/provider"
+	"github.com/Marvin348/auth-service/internal/session"
+	"github.com/Marvin348/auth-service/internal/user"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 )

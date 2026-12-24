@@ -11,8 +11,8 @@ import (
 	"time"
 
 	deploymentv1 "example.com/trest/contracts/deployment/v1"
-	"example.com/trest/services/project-service/internal/platform/deploymentgrpc"
-	"example.com/trest/services/project-service/internal/testutil"
+	"github.com/Marvin348/project-service/internal/platform/deploymentgrpc"
+	"github.com/Marvin348/project-service/internal/testutil"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/connectivity"

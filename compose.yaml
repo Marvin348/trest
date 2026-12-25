@@ -142,6 +142,7 @@ services:
     environment:
       REDIS_ADDR: redis-bff:6379
       REDIS_PASSWORD: ${REDIS_PASSWORD_BFF}
+      PROJECT_SERVICE_URL: http://project-service:8080
 
     restart: unless-stopped
 

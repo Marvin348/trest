@@ -4,17 +4,20 @@ import (
 	"net/http"
 
 	"github.com/Marvin348/bff-service/internal/auth"
+	"github.com/Marvin348/bff-service/internal/middleware"
 	"github.com/Marvin348/bff-service/internal/oauthflow"
 	"github.com/Marvin348/bff-service/internal/session"
 	"github.com/redis/go-redis/v9"
 )
 
 func RegisterRoutes(mux *http.ServeMux, redisClient *redis.Client,
-	client *auth.Client, secureCookies bool, encryptionKey []byte, keyID string) {
+	client *auth.Client, secureCookies bool, encryptionKey []byte, keyID string,
+	projectProxy http.Handler) {
 	sessionRepo := session.NewRepository(redisClient)
 	sessionService := session.NewService(sessionRepo, encryptionKey, keyID)
-	
+
 	registerAuthRoutes(mux, redisClient, sessionService, client, secureCookies)
+	registerProxyRoutes(mux, sessionService, projectProxy)
 }
 
 func registerAuthRoutes(mux *http.ServeMux, redisClient *redis.Client,
@@ -26,4 +29,13 @@ func registerAuthRoutes(mux *http.ServeMux, redisClient *redis.Client,
 	handler := auth.NewHandler(service, flowService, secureCookies, client)
 
 	auth.RegisterRoutes(mux, handler)
+}
+
+func registerProxyRoutes(
+	mux *http.ServeMux,
+	sessionService *session.Service,
+	projectProxy http.Handler,
+) {
+	protectedProxy := middleware.RequireSession(sessionService)(projectProxy)
+	mux.Handle("/", protectedProxy)
 }

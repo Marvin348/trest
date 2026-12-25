@@ -16,6 +16,7 @@ import (
 	"github.com/Marvin348/bff-service/internal/app"
 	"github.com/Marvin348/bff-service/internal/auth"
 	"github.com/Marvin348/bff-service/internal/oauthflow"
+	"github.com/Marvin348/bff-service/internal/proxy"
 	"github.com/Marvin348/bff-service/internal/tests/testutil"
 	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/assert"
@@ -163,9 +164,28 @@ func storedTrestFlow(t *testing.T, redisClient *redis.Client, state string) oaut
 	return flow
 }
 
-func newLoginTestRouter(t *testing.T, secureCookies bool, tokenURL string) (http.Handler, *redis.Client) {
+func newLoginTestRouter(
+	t *testing.T,
+	secureCookies bool,
+	tokenURL string,
+) (http.Handler, *redis.Client) {
 	t.Helper()
 
+	return newBFFTestRouter(
+		t,
+		secureCookies,
+		tokenURL,
+		"http://project-service.invalid",
+	)
+}
+
+func newBFFTestRouter(
+	t *testing.T,
+	secureCookies bool,
+	tokenURL string,
+	projectServiceURL string,
+) (http.Handler, *redis.Client) {
+	t.Helper()
 	redisClient := testutil.StartRedis(t)
 	client := auth.NewClient(
 		"test-client",
@@ -189,7 +209,9 @@ func newLoginTestRouter(t *testing.T, secureCookies bool, tokenURL string) (http
 
 	mux := http.NewServeMux()
 
-	app.RegisterRoutes(mux, redisClient, client, secureCookies, encryptionKey, keyID)
+	projectProxy, err := proxy.New(projectServiceURL)
+	require.NoError(t, err)
+	app.RegisterRoutes(mux, redisClient, client, secureCookies, encryptionKey, keyID, projectProxy)
 	return mux, redisClient
 }
 

@@ -81,3 +81,31 @@ func (s *Service) Create(ctx context.Context,
 		ExpiresAt: session.ExpiresAt,
 	}, nil
 }
+
+func (s *Service) GetAccessToken(ctx context.Context, sessionID string) (string, error) {
+	sess, err := s.repo.GetByID(ctx, sessionID)
+	if err != nil {
+		return "", fmt.Errorf("get bff session: %w", err)
+	}
+
+	now := time.Now().UTC()
+
+	if !now.Before(sess.ExpiresAt) {
+		return "", ErrSessionExpired
+	}
+
+	if !now.Before(sess.TokenExpiresAt) {
+		return "", ErrAccessTokenExpired
+	}
+
+	decryptedAccesstoken, err := secretcrypto.Decrypt(
+		sess.AccessToken,
+		[]byte(s.encryptionKey),
+		[]byte(bffSessionKey(sessionID)+":access_token"),
+	)
+	if err != nil {
+		return "", fmt.Errorf("decrypt access token: %w", err)
+	}
+
+	return decryptedAccesstoken, nil
+}

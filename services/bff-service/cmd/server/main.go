@@ -13,6 +13,7 @@ import (
 	"github.com/Marvin348/bff-service/internal/app"
 	"github.com/Marvin348/bff-service/internal/auth"
 	"github.com/Marvin348/bff-service/internal/platform/redis"
+	"github.com/Marvin348/bff-service/internal/proxy"
 	"github.com/joho/godotenv"
 )
 
@@ -40,6 +41,15 @@ func run() error {
 	keyID := os.Getenv("BFF_ENCRYPTION_KEY_ID")
 	if keyID == "" {
 		return fmt.Errorf("BFF_ENCRYPTION_KEY_ID is missing")
+	}
+
+	projectServiceURL := os.Getenv("PROJECT_SERVICE_URL")
+	if projectServiceURL == "" {
+		return fmt.Errorf("PROJECT_SERVICE_URL is missing")
+	}
+	projectProxy, err := proxy.New(projectServiceURL)
+	if err != nil {
+		return fmt.Errorf("create project proxy: %w", err)
 	}
 
 	redisAddr := os.Getenv("REDIS_ADDR")
@@ -76,8 +86,8 @@ func run() error {
 		strings.Fields(os.Getenv("TREST_SCOPES")),
 	)
 	secureCookies := os.Getenv("APP_ENV") != "development"
-	
-	app.RegisterRoutes(mux, redisClient, client, secureCookies, encryptionKey, keyID)
+
+	app.RegisterRoutes(mux, redisClient, client, secureCookies, encryptionKey, keyID, projectProxy)
 
 	server := &http.Server{
 		Addr:    ":8095",

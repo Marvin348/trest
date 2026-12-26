@@ -44,7 +44,7 @@ func (r *Repository) Save(ctx context.Context, sessionID string,
 	return nil
 }
 
-func (r *Repository) GetByID(ctx context.Context, sessionID string,) (*Session, error) {
+func (r *Repository) GetByID(ctx context.Context, sessionID string) (*Session, error) {
 	data, err := r.db.Get(ctx, bffSessionKey(sessionID)).Bytes()
 	if err != nil {
 		if errors.Is(err, redis.Nil) {
@@ -59,4 +59,30 @@ func (r *Repository) GetByID(ctx context.Context, sessionID string,) (*Session, 
 	}
 
 	return &session, nil
+}
+
+func (r *Repository) Update(ctx context.Context, sessionID string, sess *Session) error {
+	data, err := json.Marshal(sess)
+	if err != nil {
+		return fmt.Errorf("marshal session: %w", err)
+	}
+
+	res, err := r.db.SetArgs(ctx, bffSessionKey(sessionID), data, redis.SetArgs{
+		Mode:    "XX",
+		KeepTTL: true,
+	}).Result()
+	
+	if errors.Is(err, redis.Nil) {
+		return ErrSessionNotFound
+	}
+
+	if err != nil {
+		return fmt.Errorf("redis set xx keepttl: %w", err)
+	}
+
+	if res != "OK" {
+		return fmt.Errorf("unexpected redis set result: %q", res)
+	}
+
+	return nil
 }

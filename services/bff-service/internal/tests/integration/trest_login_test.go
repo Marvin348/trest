@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -217,18 +216,36 @@ func newBFFTestRouter(
 
 func mockAuthServer(t *testing.T) *httptest.Server {
 	t.Helper()
-	return newTokenTestServer(t, func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
 
-		_, err := io.WriteString(w, `{
-        "access_token": "test-access-token",
-        "refresh_token": "test-refresh-token",
-        "token_type": "Bearer",
-        "expires_in": 900
-    }`)
-
-		assert.NoError(t, err)
+	return mockAuthServerWithRefresh(t, func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "test-refresh-token", r.PostFormValue("refresh_token"))
+		writeTestTokens(t, w, "refreshed-access-token", "test-refresh-token")
 	})
+}
+
+func mockAuthServerWithRefresh(t *testing.T, refresh http.HandlerFunc) *httptest.Server {
+	t.Helper()
+
+	return newTokenTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.PostFormValue("grant_type") == "refresh_token" {
+			refresh(w, r)
+			return
+		}
+		writeTestTokens(t, w, "test-access-token", "test-refresh-token")
+	})
+}
+
+func writeTestTokens(t *testing.T, w http.ResponseWriter, accessToken, refreshToken string) {
+	t.Helper()
+	
+	w.Header().Set("Content-Type", "application/json")
+	err := json.NewEncoder(w).Encode(map[string]any{
+		"access_token":  accessToken,
+		"refresh_token": refreshToken,
+		"token_type":    "Bearer",
+		"expires_in":    900,
+	})
+	assert.NoError(t, err)
 }
 
 func newTokenTestServer(t *testing.T, handler http.HandlerFunc) *httptest.Server {

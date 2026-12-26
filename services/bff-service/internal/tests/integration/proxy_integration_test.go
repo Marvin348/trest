@@ -11,7 +11,7 @@ import (
 
 func TestAuthenticatedRequestThroughProxy(t *testing.T) {
 	server := mockAuthServer(t)
-	projectServer := mockProjectService(t)
+	projectServer := mockProjectService(t, "test-access-token")
 	mux, _ := newBFFTestRouter(t, true, server.URL+"/oauth/token", projectServer.URL)
 	state, binding := prepareTrestCallback(t, mux)
 
@@ -57,7 +57,7 @@ func TestProxyPreservesProjectServiceError(t *testing.T) {
 		_, err := w.Write([]byte(body))
 		assert.NoError(t, err)
 	})
-	
+
 	mux, _ := newBFFTestRouter(t, true, server.URL+"/oauth/token", projectServer.URL)
 	state, binding := prepareTrestCallback(t, mux)
 	callback := completeTrestCallback(t, mux, "test-code", state, binding)
@@ -89,10 +89,11 @@ func proxySessionCookie(t *testing.T, rec *httptest.ResponseRecorder) *http.Cook
 	return nil
 }
 
-func mockProjectService(t *testing.T) *httptest.Server {
+func mockProjectService(t *testing.T, expectedAccessToken string) *httptest.Server {
 	t.Helper()
+	
 	return newProjectTestServer(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, "Bearer test-access-token", r.Header.Get("Authorization"))
+		assert.Equal(t, "Bearer "+expectedAccessToken, r.Header.Get("Authorization"))
 
 		w.WriteHeader(http.StatusOK)
 		_, err := w.Write([]byte(`{"projects":[]}`))

@@ -8,17 +8,26 @@ import (
 	"github.com/Marvin348/bff-service/internal/security"
 	"github.com/Marvin348/trest/packages/secretcrypto"
 	"golang.org/x/oauth2"
+	"golang.org/x/sync/singleflight"
 )
+
+type TokenRefresher interface {
+	RefreshToken(ctx context.Context, refreshToken string) (*oauth2.Token, error)
+}
 
 type Service struct {
 	repo          *Repository
+	client        TokenRefresher
+	refreshGroup  singleflight.Group
 	encryptionKey []byte
 	keyID         string
 }
 
-func NewService(repo *Repository, encryptionKey []byte, keyID string) *Service {
+func NewService(repo *Repository, client TokenRefresher,
+	encryptionKey []byte, keyID string) *Service {
 	return &Service{
 		repo:          repo,
+		client:        client,
 		encryptionKey: encryptionKey,
 		keyID:         keyID,
 	}
@@ -95,7 +104,17 @@ func (s *Service) GetAccessToken(ctx context.Context, sessionID string) (string,
 	}
 
 	if !now.Before(sess.TokenExpiresAt) {
-		return "", ErrAccessTokenExpired
+		result, err, _ := s.refreshGroup.Do(
+			sessionID,
+			func() (any, error) {
+				return s.refreshAccessToken(ctx, sessionID)
+			},
+		)
+		if err != nil {
+			return "", err
+		}
+
+		return result.(string), nil
 	}
 
 	decryptedAccesstoken, err := secretcrypto.Decrypt(
@@ -108,4 +127,101 @@ func (s *Service) GetAccessToken(ctx context.Context, sessionID string) (string,
 	}
 
 	return decryptedAccesstoken, nil
+}
+
+func (s *Service) refreshAccessToken(
+	ctx context.Context,
+	sessionID string,
+) (string, error) {
+	sess, err := s.repo.GetByID(ctx, sessionID)
+	if err != nil {
+		return "", fmt.Errorf("get bff session: %w", err)
+	}
+
+	now := time.Now().UTC()
+
+	if !now.Before(sess.ExpiresAt) {
+		return "", ErrSessionExpired
+	}
+
+	if now.Before(sess.TokenExpiresAt) {
+		accessToken, err := secretcrypto.Decrypt(
+			sess.AccessToken,
+			[]byte(s.encryptionKey),
+			[]byte(bffSessionKey(sessionID)+":access_token"),
+		)
+		if err != nil {
+			return "", fmt.Errorf("decrypt access token: %w", err)
+		}
+
+		return accessToken, nil
+	}
+
+	if sess.RefreshToken == nil {
+		return "", ErrRefreshTokenNotFound
+	}
+
+	decryptedRrefreshToken, err := secretcrypto.Decrypt(
+		*sess.RefreshToken,
+		[]byte(s.encryptionKey),
+		[]byte(bffSessionKey(sessionID)+":refresh_token"),
+	)
+	if err != nil {
+		return "", fmt.Errorf("decrypt refresh token: %w", err)
+	}
+
+	token, err := s.client.RefreshToken(ctx, decryptedRrefreshToken)
+	if err != nil {
+		return "", ErrAccessTokenExpired
+	}
+
+	encryptedAccessToken, err := s.encryptSessionToken(
+		sessionID,
+		"access_token",
+		token.AccessToken,
+	)
+	if err != nil {
+		return "", err
+	}
+	sess.AccessToken = encryptedAccessToken
+
+	if token.RefreshToken != "" {
+		encryptedRefreshToken, err := s.encryptSessionToken(
+			sessionID,
+			"refresh_token",
+			token.RefreshToken,
+		)
+		if err != nil {
+			return "", err
+		}
+
+		sess.RefreshToken = &encryptedRefreshToken
+	}
+
+	sess.TokenExpiresAt = token.Expiry
+	sess.TokenType = token.TokenType
+
+	if err := s.repo.Update(ctx, sessionID, sess); err != nil {
+		return "", fmt.Errorf("update bff session: %w", err)
+	}
+
+	return token.AccessToken, nil
+}
+
+func (s *Service) encryptSessionToken(
+	sessionID,
+	tokenType,
+	rawToken string) (secretcrypto.EncryptedValue, error) {
+	aad := []byte(bffSessionKey(sessionID) + ":" + tokenType)
+
+	encrypted, err := secretcrypto.Encrypt(
+		rawToken,
+		[]byte(s.encryptionKey),
+		s.keyID,
+		aad,
+	)
+	if err != nil {
+		return secretcrypto.EncryptedValue{}, fmt.Errorf("encrypt %s: %w", tokenType, err)
+	}
+	return encrypted, nil
 }

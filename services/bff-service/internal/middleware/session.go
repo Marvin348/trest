@@ -30,7 +30,8 @@ func RequireSession(s AccessTokenProvider) func(http.Handler) http.Handler {
 			if err != nil {
 				if errors.Is(err, session.ErrSessionNotFound) ||
 					errors.Is(err, session.ErrSessionExpired) ||
-					errors.Is(err, session.ErrAccessTokenExpired) {
+					errors.Is(err, session.ErrAccessTokenExpired) ||
+					errors.Is(err, session.ErrRefreshTokenNotFound) {
 
 					httpx.WriteError(w, &apperror.AppError{
 						Code:    apperror.Unauthorized,

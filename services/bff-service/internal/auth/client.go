@@ -48,3 +48,14 @@ func (c *Client) ExchangeCode(ctx context.Context,
 		oauth2.VerifierOption(verifier),
 	)
 }
+
+func (c *Client) RefreshToken(
+	ctx context.Context,
+	refreshToken string,
+) (*oauth2.Token, error) {
+	token := &oauth2.Token{
+		RefreshToken: refreshToken,
+	}
+
+	return c.config.TokenSource(ctx, token).Token()
+}

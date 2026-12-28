@@ -14,6 +14,7 @@ import (
 	"github.com/Marvin348/bff-service/internal/auth"
 	"github.com/Marvin348/bff-service/internal/platform/redis"
 	"github.com/Marvin348/bff-service/internal/proxy"
+	"github.com/Marvin348/bff-service/internal/transport"
 	"github.com/joho/godotenv"
 )
 
@@ -91,7 +92,7 @@ func run() error {
 
 	server := &http.Server{
 		Addr:    ":8095",
-		Handler: mux,
+		Handler: transport.CSRF(mux),
 	}
 
 	slog.Info("Starting bff-server", "addr", server.Addr)

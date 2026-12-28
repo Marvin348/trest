@@ -17,6 +17,7 @@ import (
 	"github.com/Marvin348/bff-service/internal/oauthflow"
 	"github.com/Marvin348/bff-service/internal/proxy"
 	"github.com/Marvin348/bff-service/internal/tests/testutil"
+	"github.com/Marvin348/bff-service/internal/transport"
 	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -211,7 +212,7 @@ func newBFFTestRouter(
 	projectProxy, err := proxy.New(projectServiceURL)
 	require.NoError(t, err)
 	app.RegisterRoutes(mux, redisClient, client, secureCookies, encryptionKey, keyID, projectProxy)
-	return mux, redisClient
+	return transport.CSRF(mux), redisClient
 }
 
 func mockAuthServer(t *testing.T) *httptest.Server {
@@ -237,7 +238,7 @@ func mockAuthServerWithRefresh(t *testing.T, refresh http.HandlerFunc) *httptest
 
 func writeTestTokens(t *testing.T, w http.ResponseWriter, accessToken, refreshToken string) {
 	t.Helper()
-	
+
 	w.Header().Set("Content-Type", "application/json")
 	err := json.NewEncoder(w).Encode(map[string]any{
 		"access_token":  accessToken,

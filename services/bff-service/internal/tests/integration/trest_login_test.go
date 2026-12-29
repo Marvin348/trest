@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -186,6 +187,7 @@ func newBFFTestRouter(
 	projectServiceURL string,
 ) (http.Handler, *redis.Client) {
 	t.Helper()
+
 	redisClient := testutil.StartRedis(t)
 	client := auth.NewClient(
 		"test-client",
@@ -193,6 +195,7 @@ func newBFFTestRouter(
 		"http://localhost/auth/trest/callback",
 		"https://example.com/oauth/authorize",
 		tokenURL,
+		strings.TrimSuffix(tokenURL, "/oauth/token")+"/oauth/revoke",
 		[]string{
 			"projects:read",
 			"projects:write",
@@ -227,13 +230,13 @@ func mockAuthServer(t *testing.T) *httptest.Server {
 func mockAuthServerWithRefresh(t *testing.T, refresh http.HandlerFunc) *httptest.Server {
 	t.Helper()
 
-	return newTokenTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+	return newAuthTestServer(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.PostFormValue("grant_type") == "refresh_token" {
 			refresh(w, r)
 			return
 		}
 		writeTestTokens(t, w, "test-access-token", "test-refresh-token")
-	})
+	}, nil)
 }
 
 func writeTestTokens(t *testing.T, w http.ResponseWriter, accessToken, refreshToken string) {
@@ -249,11 +252,20 @@ func writeTestTokens(t *testing.T, w http.ResponseWriter, accessToken, refreshTo
 	assert.NoError(t, err)
 }
 
-func newTokenTestServer(t *testing.T, handler http.HandlerFunc) *httptest.Server {
+func newAuthTestServer(
+	t *testing.T,
+	tokenHandler http.HandlerFunc,
+	revokeHandler http.HandlerFunc,
+) *httptest.Server {
 	t.Helper()
 
 	mock := http.NewServeMux()
-	mock.HandleFunc("POST /oauth/token", handler)
+	mock.HandleFunc("POST /oauth/token", tokenHandler)
+
+	if revokeHandler != nil {
+		mock.HandleFunc("POST /oauth/revoke", revokeHandler)
+	}
+
 	server := httptest.NewServer(mock)
 	t.Cleanup(server.Close)
 

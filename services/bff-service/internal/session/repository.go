@@ -71,7 +71,7 @@ func (r *Repository) Update(ctx context.Context, sessionID string, sess *Session
 		Mode:    "XX",
 		KeepTTL: true,
 	}).Result()
-	
+
 	if errors.Is(err, redis.Nil) {
 		return ErrSessionNotFound
 	}
@@ -82,6 +82,14 @@ func (r *Repository) Update(ctx context.Context, sessionID string, sess *Session
 
 	if res != "OK" {
 		return fmt.Errorf("unexpected redis set result: %q", res)
+	}
+
+	return nil
+}
+
+func (r *Repository) Delete(ctx context.Context, sessionID string) error {
+	if err := r.db.Del(ctx, bffSessionKey(sessionID)).Err(); err != nil {
+		return fmt.Errorf("delete bff session: %w", err)
 	}
 
 	return nil

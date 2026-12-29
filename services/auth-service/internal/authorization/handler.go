@@ -368,3 +368,10 @@ func (h *Handler) Introspect(w http.ResponseWriter, r *http.Request) {
 
 	h.oauth.WriteIntrospectionResponse(ctx, w, resp)
 }
+
+func (h *Handler) Revoke(w http.ResponseWriter, r *http.Request) {
+	ctx := withClientType(r.Context(), ClientTypeOAuth)
+
+	err := h.oauth.NewRevocationRequest(ctx, r)
+	h.oauth.WriteRevocationResponse(ctx, w, err)
+}

@@ -2,12 +2,19 @@ package auth
 
 import (
 	"context"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
 
 	"golang.org/x/oauth2"
 )
 
 type Client struct {
-	config *oauth2.Config
+	config     *oauth2.Config
+	httpClient *http.Client
+	revokeURL  string
 }
 
 func NewClient(
@@ -16,6 +23,7 @@ func NewClient(
 	redirectURI string,
 	authorizeURL string,
 	tokenURL string,
+	revokeURL string,
 	scopes []string,
 ) *Client {
 	return &Client{
@@ -29,6 +37,10 @@ func NewClient(
 				TokenURL:  tokenURL,
 				AuthStyle: oauth2.AuthStyleInHeader,
 			},
+		},
+		revokeURL: revokeURL,
+		httpClient: &http.Client{
+			Timeout: 10 * time.Second,
 		},
 	}
 }
@@ -58,4 +70,42 @@ func (c *Client) RefreshToken(
 	}
 
 	return c.config.TokenSource(ctx, token).Token()
+}
+
+func (c *Client) RevokeToken(
+	ctx context.Context,
+	token string,
+	tokenTypeHint string,
+) error {
+	data := url.Values{}
+	data.Set("token", token)
+
+	if tokenTypeHint != "" {
+		data.Set("token_type_hint", tokenTypeHint)
+	}
+
+	req, err := http.NewRequestWithContext(
+		ctx,
+		http.MethodPost,
+		c.revokeURL,
+		strings.NewReader(data.Encode()),
+	)
+	if err != nil {
+		return fmt.Errorf("create revoke request: %w", err)
+	}
+
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.SetBasicAuth(c.config.ClientID, c.config.ClientSecret)
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("execute revoke request: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("unexpected revoke status: %d", resp.StatusCode)
+	}
+
+	return nil
 }

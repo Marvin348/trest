@@ -20,4 +20,5 @@ func RegisterRoutes(mux *http.ServeMux, h *Handler, adminToken string) {
 	mux.HandleFunc("POST /oauth/token", h.Token)
 	mux.HandleFunc("GET /oauth/resume", h.Resume)
 	mux.HandleFunc("POST /oauth/introspect", h.Introspect)
+	mux.HandleFunc("POST /oauth/revoke", h.Revoke)
 }

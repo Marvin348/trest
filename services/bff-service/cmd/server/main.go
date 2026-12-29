@@ -84,6 +84,7 @@ func run() error {
 		os.Getenv("TREST_REDIRECT_URI"),
 		os.Getenv("TREST_AUTHORIZE_URL"),
 		os.Getenv("TREST_TOKEN_URL"),
+		os.Getenv("TREST_REVOKE_URL"),
 		strings.Fields(os.Getenv("TREST_SCOPES")),
 	)
 	secureCookies := os.Getenv("APP_ENV") != "development"

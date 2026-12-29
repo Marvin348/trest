@@ -17,6 +17,7 @@ func RegisterRoutes(mux *http.ServeMux, redisClient *redis.Client,
 	sessionService := session.NewService(sessionRepo, client, encryptionKey, keyID)
 
 	registerAuthRoutes(mux, redisClient, sessionService, client, secureCookies)
+	registerSessionRoutes(mux, sessionService, secureCookies)
 	registerProxyRoutes(mux, sessionService, projectProxy)
 }
 
@@ -29,6 +30,11 @@ func registerAuthRoutes(mux *http.ServeMux, redisClient *redis.Client,
 	handler := auth.NewHandler(service, flowService, secureCookies, client)
 
 	auth.RegisterRoutes(mux, handler)
+}
+
+func registerSessionRoutes(mux *http.ServeMux, service *session.Service, secureCookies bool) {
+	handler := session.NewHandler(service, secureCookies)
+	session.RegisterRoutes(mux, handler, middleware.RequireSession(service))
 }
 
 func registerProxyRoutes(

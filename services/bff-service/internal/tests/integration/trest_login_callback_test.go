@@ -126,7 +126,7 @@ func TestTrestCallbackRejectsInvalidState(t *testing.T) {
 	server := unexpectedTokenExchange(t)
 	mux, redisClient := newLoginTestRouter(t, true, server.URL+"/oauth/token")
 	state, binding := prepareTrestCallback(t, mux)
-	
+
 	flowKey := fmt.Sprintf("oauth:trest:%x", sha256.Sum256([]byte(state)))
 	expired, err := redisClient.Expire(t.Context(), flowKey, -time.Second).Result()
 	require.NoError(t, err)
@@ -168,13 +168,13 @@ func TestTrestCallbackRejectsTokenExchangeFailures(t *testing.T) {
 		{"missing access token", http.StatusOK, `{"token_type":"Bearer"}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			server := newTokenTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+			server := newAuthTestServer(t, func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(tc.status)
 				if _, err := io.WriteString(w, tc.body); err != nil {
 					t.Error(err)
 				}
-			})
+			}, nil)
 			mux, redisClient := newLoginTestRouter(t, true, server.URL+"/oauth/token")
 			state, binding := prepareTrestCallback(t, mux)
 
@@ -201,22 +201,26 @@ func TestTrestCallbackFailsWhenSessionCannotBeSaved(t *testing.T) {
 
 func completeTrestCallback(t *testing.T, mux http.Handler, code, state string, binding *http.Cookie) *httptest.ResponseRecorder {
 	t.Helper()
+
 	query := url.Values{"code": {code}, "state": {state}}
 	req := httptest.NewRequest(http.MethodGet, "/auth/trest/callback?"+query.Encode(), nil)
 	if binding != nil {
 		req.AddCookie(binding)
 	}
+
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
+
 	return rec
 }
 
 func unexpectedTokenExchange(t *testing.T) *httptest.Server {
 	t.Helper()
-	return newTokenTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+	
+	return newAuthTestServer(t, func(w http.ResponseWriter, r *http.Request) {
 		t.Error("invalid callback must be rejected before the token exchange")
 		w.WriteHeader(http.StatusInternalServerError)
-	})
+	}, nil)
 }
 
 func assertTrestCallbackError(t *testing.T, rec *httptest.ResponseRecorder, status int, code apperror.Code, message string) {

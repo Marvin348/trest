@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 
 type TokenRefresher interface {
 	RefreshToken(ctx context.Context, refreshToken string) (*oauth2.Token, error)
+	RevokeToken(ctx context.Context, token string, tokenTypeHint string) error
 }
 
 type Service struct {
@@ -89,6 +91,32 @@ func (s *Service) Create(ctx context.Context,
 		SessionID: sessionID,
 		ExpiresAt: session.ExpiresAt,
 	}, nil
+}
+
+func (s *Service) Logout(ctx context.Context, sessionID string) error {
+	sess, err := s.repo.GetByID(ctx, sessionID)
+	if errors.Is(err, ErrSessionNotFound) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("get bff session: %w", err)
+	}
+
+	var refreshErr error
+
+	if sess.RefreshToken != nil {
+		refreshErr = s.revokeSessionToken(
+			ctx, sessionID, *sess.RefreshToken, "refresh_token",
+		)
+	}
+
+	accessErr := s.revokeSessionToken(
+		ctx, sessionID, sess.AccessToken, "access_token",
+	)
+
+	deleteErr := s.repo.Delete(ctx, sessionID)
+
+	return errors.Join(refreshErr, accessErr, deleteErr)
 }
 
 func (s *Service) GetAccessToken(ctx context.Context, sessionID string) (string, error) {
@@ -206,6 +234,28 @@ func (s *Service) refreshAccessToken(
 	}
 
 	return token.AccessToken, nil
+}
+
+func (s *Service) revokeSessionToken(
+	ctx context.Context,
+	sessionID string,
+	token secretcrypto.EncryptedValue,
+	tokenType string,
+) error {
+	decrypted, err := secretcrypto.Decrypt(
+		token,
+		[]byte(s.encryptionKey),
+		[]byte(bffSessionKey(sessionID)+":"+tokenType),
+	)
+	if err != nil {
+		return fmt.Errorf("decrypt %s: %w", tokenType, err)
+	}
+
+	if err := s.client.RevokeToken(ctx, decrypted, tokenType); err != nil {
+		return fmt.Errorf("revoke %s: %w", tokenType, err)
+	}
+
+	return nil
 }
 
 func (s *Service) encryptSessionToken(

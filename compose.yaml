@@ -150,7 +150,10 @@ services:
       - redis-bff
 
   mcp-server:
-    build: ./services/mcp-server
+    build:
+      context: .
+      dockerfile: services/mcp-server/Dockerfile
+
     env_file:
       - ./services/mcp-server/.env
     stdin_open: true

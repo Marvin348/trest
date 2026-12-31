@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        services:
+        service:
           - project-service
           - deployment-service
           - auth-service
@@ -25,7 +25,7 @@ jobs:
 
     defaults:
       run:
-        work-directory: services/${{ matrix.service }}
+        working-directory: services/${{ matrix.service }}
 
     steps:
       - name: Checkout repository

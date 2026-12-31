@@ -100,6 +100,13 @@ func TestCreateApplication(t *testing.T) {
 		&saved.UpdatedAt,
 	)
 	require.NoError(t, err)
+
+	response.CreatedAt = response.CreatedAt.UTC()
+	response.UpdatedAt = response.UpdatedAt.UTC()
+
+	saved.CreatedAt = saved.CreatedAt.UTC()
+	saved.UpdatedAt = saved.UpdatedAt.UTC()
+
 	require.Equal(t, response, saved)
 }
 
